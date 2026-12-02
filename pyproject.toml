@@ -7,10 +7,15 @@ authors = [
     { name = "Wiktor Szyliński", email = "szylinskiwiktor@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "ccxt>=4.5.95",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+    "typer>=0.29.3",
+]
 
 [project.scripts]
-fxstable = "fxstable:main"
+fxstable = "fxstable.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.10.2,<0.11.0"]
@@ -23,6 +28,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.ruff]
@@ -42,3 +48,7 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --cov=fxstable --cov-report=term-missing"
 markers = ["integration: testy uderzające w prawdziwe API (pomijane w CI)"]
+
+[[tool.mypy.overrides]]
+module = ["ccxt.*"]
+ignore_missing_imports = true

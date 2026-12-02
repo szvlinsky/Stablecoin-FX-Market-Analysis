@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from fxstable!")
+"""fxstable: wpływ rynku stablecoinów na prognozy kursów walut rynków wschodzących."""

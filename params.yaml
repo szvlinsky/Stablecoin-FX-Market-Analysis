@@ -1,0 +1,43 @@
+# Konfiguracja przeglądu giełd. Wybór walut i reguły doboru dojdą w następnym kroku.
+
+period:
+  warmup_start_date: 2019-01-01   # historia przed próbą, na okna kroczące i opóźnienia
+  start_date: 2020-01-01
+  end_date: 2026-11-30            # zamrożone: zmiana = nowa wersja danych (null = do wczoraj UTC)
+
+# Giełdy (id z CCXT). enabled: false wyłącza giełdę bez usuwania jej z pliku.
+# page_limit: ile świec na zapytanie (pusto = domyślny limit giełdy).
+venues:
+  # globalne
+  binance: {page_limit: 1000}
+  okx: {}
+  bybit: {}
+  kucoin: {}
+  bitget: {}
+  gate: {}
+  mexc: {}
+  htx: {}
+  kraken: {}
+  coinbase: {}
+  bitfinex: {}
+  # lokalne, rynki wschodzące
+  bitso: {}        # MXN, ARS, BRL, COP
+  mercado: {}      # BRL
+  btcturk: {}      # TRY
+  #paribu: {}       # TRY
+  #zonda: {}        # PLN
+  luno: {}         # ZAR, NGN
+  whitebit: {}     # UAH
+  indodax: {}      # IDR
+  #bitkub: {}       # THB
+
+discovery:
+  stable_bases: [USDT, USDC, FDUSD, DAI]
+  # Waluty fiducjarne, których szukamy jako notowań stablecoinów. Lista jest szeroka celowo:
+  # po przeglądzie raport pokaże też waluty spoza listy (unrecognized_quotes).
+  fiat_quotes: [
+    AED, ARS, AUD, BDT, BOB, BRL, CAD, CHF, CLP, CNY, COP, CRC, CZK, DKK, DOP, EGP, EUR, GBP,
+    GEL, GHS, HKD, HUF, IDR, ILS, INR, JPY, KES, KRW, KZT, LKR, MAD, MXN, MYR, NGN, NOK, NZD,
+    PEN, PHP, PKR, PLN, PYG, RON, RUB, SAR, SEK, SGD, THB, TRY, TWD, TZS, UAH, UGX, USD, UYU,
+    VES, VND, ZAR, ZMW
+  ]
