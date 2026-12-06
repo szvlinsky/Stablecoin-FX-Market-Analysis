@@ -1,118 +1,72 @@
-from datetime import date
-from pathlib import Path
-from typing import Any
+from collections.abc import Callable
 
 import ccxt
 import pytest
-import yaml
 from pydantic import ValidationError
 
 from fxstable.config import Settings, load_settings
 
 
-def valid() -> dict[str, Any]:
-    return {
-        "period": {
-            "warmup_start_date": "2019-01-01",
-            "start_date": "2020-01-01",
-            "end_date": "2026-09-01",
-        },
-        "venues": {"binance": {}, "okx": {"page_limit": 100, "enabled": False}},
-        "discovery": {"stable_bases": ["USDT", "USDC"], "fiat_quotes": ["TRY", "BRL"]},
-    }
+def test_loads_valid_settings(make_settings: Callable[..., Settings]) -> None:
+    settings = make_settings()
+    assert settings.ingest.history_start.isoformat() == "2026-01-01"
+    assert settings.ccxt.venues["alpha"].page_limit == 4
+    assert settings.fred.series["VIXCLS"].lag_days == 2
 
 
-def load(tmp_path: Path, data: dict[str, Any]) -> Settings:
-    path = tmp_path / "params.yaml"
-    path.write_text(yaml.safe_dump(data), encoding="utf-8")
-    return load_settings(path)
+def test_enabled_venues_skips_disabled_ones(make_settings: Callable[..., Settings]) -> None:
+    assert list(make_settings().enabled_venues()) == ["alpha", "beta"]
 
 
-def test_loads_valid_settings(tmp_path: Path) -> None:
-    settings = load(tmp_path, valid())
-    assert settings.period.end_date == date(2026, 9, 1)
-    assert settings.venues["okx"].page_limit == 100
-    assert settings.discovery.fiat_quotes == ["TRY", "BRL"]
+def test_resolve_venues_defaults_and_explicit_override(
+    make_settings: Callable[..., Settings],
+) -> None:
+    settings = make_settings()
+    assert settings.resolve_venues() == ["alpha", "beta"]
+    assert settings.resolve_venues(["gamma"]) == ["gamma"]
+    with pytest.raises(ValueError, match="nope"):
+        settings.resolve_venues(["nope"])
 
 
-def test_enabled_venues_skips_disabled_ones(tmp_path: Path) -> None:
-    assert list(load(tmp_path, valid()).enabled_venues()) == ["binance"]
-
-
-def test_end_date_may_be_null(tmp_path: Path) -> None:
-    data = valid()
-    data["period"]["end_date"] = None
-    assert load(tmp_path, data).period.end_date is None
-
-
-def test_rejects_unparseable_date(tmp_path: Path) -> None:
-    data = valid()
-    data["period"]["end_date"] = "soon"
+def test_rejects_unknown_key(make_settings: Callable[..., Settings]) -> None:
     with pytest.raises(ValidationError):
-        load(tmp_path, data)
+        make_settings(oops=1)
 
 
-def test_rejects_end_before_start(tmp_path: Path) -> None:
-    data = valid()
-    data["period"]["end_date"] = "2019-06-01"
-    with pytest.raises(ValidationError, match="end_date"):
-        load(tmp_path, data)
-
-
-def test_rejects_warmup_after_start(tmp_path: Path) -> None:
-    data = valid()
-    data["period"]["warmup_start_date"] = "2021-01-01"
-    with pytest.raises(ValidationError, match="warmup_start_date"):
-        load(tmp_path, data)
-
-
-def test_rejects_unknown_key(tmp_path: Path) -> None:
-    data = valid()
-    data["oops"] = 1
+def test_rejects_non_positive_page_limit(make_settings: Callable[..., Settings]) -> None:
     with pytest.raises(ValidationError):
-        load(tmp_path, data)
+        make_settings(ccxt={"venues": {"alpha": {"page_limit": 0}}})
 
 
-def test_rejects_non_positive_page_limit(tmp_path: Path) -> None:
-    data = valid()
-    data["venues"]["okx"]["page_limit"] = 0
+def test_rejects_extra_pairs_for_unknown_venue(make_settings: Callable[..., Settings]) -> None:
+    with pytest.raises(ValidationError, match="extra_pairs"):
+        make_settings(ccxt={"extra_pairs": {"nope": ["BTC/USDT"]}})
+
+
+def test_rejects_unparseable_history_start(make_settings: Callable[..., Settings]) -> None:
     with pytest.raises(ValidationError):
-        load(tmp_path, data)
+        make_settings(ingest={"history_start": "soon"})
 
 
-def test_requires_at_least_one_venue(tmp_path: Path) -> None:
-    data = valid()
-    data["venues"] = {}
-    with pytest.raises(ValidationError):
-        load(tmp_path, data)
-
-
-def test_fingerprint_is_stable_and_sensitive_to_changes(tmp_path: Path) -> None:
-    first = load(tmp_path, valid()).fingerprint()
-    assert load(tmp_path, valid()).fingerprint() == first
-    changed = valid()
-    changed["discovery"]["fiat_quotes"].append("PLN")
-    assert load(tmp_path, changed).fingerprint() != first
-
-
-def test_effective_end_date_uses_fixed_date(tmp_path: Path) -> None:
-    period = load(tmp_path, valid()).period
-    assert period.effective_end_date(today=date(2030, 1, 1)) == date(2026, 9, 1)
-
-
-def test_effective_end_date_defaults_to_yesterday(tmp_path: Path) -> None:
-    data = valid()
-    data["period"]["end_date"] = None
-    period = load(tmp_path, data).period
-    assert period.effective_end_date(today=date(2026, 12, 2)) == date(2026, 12, 1)
+def test_fingerprint_is_stable_and_sensitive_to_changes(
+    make_settings: Callable[..., Settings],
+) -> None:
+    first = make_settings().fingerprint()
+    assert make_settings().fingerprint() == first
+    assert make_settings(ccxt={"currencies": ["TRY"]}).fingerprint() != first
 
 
 def test_repository_params_file_is_valid() -> None:
     """Pilnuje, żeby params.yaml z repo zawsze przechodził walidację (także w CI)."""
-    assert load_settings().enabled_venues()
+    settings = load_settings()
+    assert "binance" in settings.enabled_venues()
+    assert settings.ccxt.venues["luno"].credentials_env == {
+        "apiKey": "LUNO_API_KEY",
+        "secret": "LUNO_API_SECRET",
+    }
 
 
 def test_repository_venue_ids_exist_in_ccxt() -> None:
     """Wyłapuje literówki i nieistniejące id giełd offline, bez pytania sieci."""
-    unknown = sorted(set(load_settings().venues) - set(ccxt.exchanges))
+    unknown = sorted(set(load_settings().ccxt.venues) - set(ccxt.exchanges))
     assert not unknown, f"Nieznane id giełd w params.yaml: {unknown}"

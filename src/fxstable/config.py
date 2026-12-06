@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date, timedelta
+from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from typing import Self
 
@@ -11,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PARAMS_PATH = PROJECT_ROOT / "params.yaml"
-DEFAULT_CATALOG_PATH = PROJECT_ROOT / "data" / "catalog" / "discovery.csv"
+DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
+DEFAULT_CATALOG_DIR = PROJECT_ROOT / "data" / "catalog"
 
 
 class _Strict(BaseModel):
@@ -20,44 +22,76 @@ class _Strict(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-class Period(_Strict):
-    warmup_start_date: date
-    start_date: date
-    end_date: date | None
-
-    @model_validator(mode="after")
-    def _check_dates(self) -> Self:
-        if self.warmup_start_date > self.start_date:
-            raise ValueError("warmup_start_date nie może być późniejsza niż start_date")
-        if self.end_date is not None and self.end_date < self.start_date:
-            raise ValueError("end_date nie może być wcześniejsza niż start_date")
-        return self
-
-    def effective_end_date(self, today: date) -> date:
-        """Ostatni kompletny dzień UTC: stały end_date albo wczoraj."""
-        return self.end_date if self.end_date is not None else today - timedelta(days=1)
+class IngestConfig(_Strict):
+    history_start: date
+    overlap_days: int = Field(default=3, ge=0)
+    workers: int = Field(default=4, ge=1)
 
 
 class VenueConfig(_Strict):
     enabled: bool = True
     page_limit: int | None = Field(default=None, gt=0)  # None = domyślny limit giełdy
+    credentials_env: dict[str, str] = {}  # opcja CCXT -> nazwa zmiennej środowiskowej
 
 
-class DiscoveryConfig(_Strict):
+class CcxtConfig(_Strict):
     stable_bases: list[str] = Field(min_length=1)
-    fiat_quotes: list[str] = Field(min_length=1)
+    currencies: list[str] = Field(min_length=1)
+    venues: dict[str, VenueConfig] = Field(min_length=1)
+    extra_pairs: dict[str, list[str]] = {}
+
+    @model_validator(mode="after")
+    def _extra_pairs_use_known_venues(self) -> Self:
+        unknown = sorted(set(self.extra_pairs) - set(self.venues))
+        if unknown:
+            raise ValueError(f"extra_pairs wskazuje giełdy spoza venues: {unknown}")
+        return self
+
+
+class YahooFxConfig(_Strict):
+    tickers: dict[str, str] = Field(min_length=1)
+
+
+class BluelyticsConfig(_Strict):
+    url: str
+
+
+class DefiLlamaConfig(_Strict):
+    base_url: str
+    symbols: list[str] = Field(min_length=1)
+
+
+class FredSeriesConfig(_Strict):
+    lag_days: int = Field(ge=0)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
+
+
+class FredConfig(_Strict):
+    base_url: str
+    api_key_env: str
+    series: dict[str, FredSeriesConfig] = Field(min_length=1)
 
 
 class Settings(_Strict):
-    period: Period
-    venues: dict[str, VenueConfig] = Field(min_length=1)
-    discovery: DiscoveryConfig
+    ingest: IngestConfig
+    ccxt: CcxtConfig
+    yahoo_fx: YahooFxConfig
+    bluelytics: BluelyticsConfig
+    defillama: DefiLlamaConfig
+    fred: FredConfig
 
     def enabled_venues(self) -> dict[str, VenueConfig]:
-        return {name: cfg for name, cfg in self.venues.items() if cfg.enabled}
+        return {name: cfg for name, cfg in self.ccxt.venues.items() if cfg.enabled}
+
+    def resolve_venues(self, requested: Sequence[str] | None = None) -> list[str]:
+        """Giełdy do uruchomienia: jawna lista (nadpisuje flagę enabled) albo włączone."""
+        names = list(requested) if requested else list(self.enabled_venues())
+        unknown = sorted(set(names) - set(self.ccxt.venues))
+        if unknown:
+            raise ValueError(f"Giełdy spoza params.yaml: {unknown}")
+        return names
 
     def fingerprint(self) -> str:
-        """Skrót konfiguracji: ten sam skrót = ta sama konfiguracja eksperymentu."""
+        """Skrót konfiguracji: ten sam skrót = ta sama konfiguracja pobierania."""
         canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 

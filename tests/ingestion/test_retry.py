@@ -15,7 +15,7 @@ def failing_n_times(n: int) -> tuple[list[int], Callable[[], str]]:
     def fn() -> str:
         calls.append(1)
         if len(calls) <= n:
-            raise FlakyError("tymczasowy bĹ‚Ä…d")
+            raise FlakyError("tymczasowy błąd")
         return "ok"
 
     return calls, fn
@@ -42,7 +42,7 @@ def test_does_not_retry_other_exceptions() -> None:
 
     def fn() -> None:
         calls.append(1)
-        raise KeyError("bĹ‚Ä…d logiczny")
+        raise KeyError("błąd logiczny")
 
     with pytest.raises(KeyError):
         with_retry(fn, retry_on=(FlakyError,), sleep=lambda _: None)

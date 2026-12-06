@@ -1,85 +1,147 @@
 from __future__ import annotations
 
+import csv
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Annotated
 
 import ccxt
 import typer
+from dotenv import load_dotenv
 
-from fxstable.config import DEFAULT_CATALOG_PATH, DEFAULT_PARAMS_PATH, load_settings
-from fxstable.ingestion.ccxt_source import make_exchange
-from fxstable.ingestion.discovery import (
-    CatalogEntry,
-    discover_all,
-    entry_to_row,
-    summarize_by_currency,
-    write_catalog,
+from fxstable.catalog import build_catalog
+from fxstable.config import (
+    DEFAULT_CATALOG_DIR,
+    DEFAULT_PARAMS_PATH,
+    DEFAULT_RAW_DIR,
+    PROJECT_ROOT,
+    load_settings,
 )
+from fxstable.ingestion.plans import SOURCE_NAMES, collect_plans
+from fxstable.ingestion.runner import JobResult, new_run_id, run_jobs, write_manifest
+from fxstable.ingestion.storage import RawStore
 
 app = typer.Typer(no_args_is_help=True)
 
 
 @app.callback()
 def main() -> None:
-    """fxstable: pipeline danych i modeli."""
+    """fxstable: pobieranie i przegląd danych."""
+    load_dotenv(PROJECT_ROOT / ".env")  # klucze API (FRED, Luno) z pliku .env, jeśli istnieje
 
 
-def _echo_entry(entry: CatalogEntry) -> None:
-    row = entry_to_row(entry)
-    typer.echo(
-        f"{row['venue']!s:<10} {row['symbol']!s:<12} aktywna={row['active']!s:<5} "
-        f"od={row['first']!s:<10} dni={row['n_obs']!s:>5} "
-        f"wolumen={row['median_volume_90d']!s:>10} {row['error']!s}"
+def _echo_result(result: JobResult) -> None:
+    detail = (
+        f"{result.error_kind} {result.error}"
+        if result.status == "error"
+        else f"pobrano={result.n_fetched} nowe={result.n_new} zmienione={result.n_changed} "
+        f"bez_zmian={result.n_unchanged} {result.notes or ''}"
     )
+    typer.echo(f"{result.source:<10} {result.label:<26} {result.status:<6} {detail}")
+
+
+def _versions() -> dict[str, str]:
+    found = {"ccxt": ccxt.__version__}
+    for package in ("yfinance", "pyarrow", "duckdb", "httpx"):
+        try:
+            found[package] = version(package)
+        except PackageNotFoundError:
+            continue
+    return found
 
 
 @app.command()
-def discover(
-    venue: Annotated[
+def ingest(
+    source: Annotated[
         list[str] | None,
-        typer.Option("--venue", "-v", help="Tylko wskazane giełdy (można powtarzać)"),
+        typer.Option(
+            "--source", "-s", help=f"Źródła: {', '.join(SOURCE_NAMES)} (domyślnie wszystkie)"
+        ),
     ] = None,
-    output: Annotated[Path, typer.Option(help="Plik wynikowy CSV")] = DEFAULT_CATALOG_PATH,
+    venue: Annotated[
+        list[str] | None, typer.Option("--venue", "-v", help="Tylko wskazane giełdy (ccxt)")
+    ] = None,
+    only: Annotated[
+        str | None, typer.Option(help="Tylko zadania, których etykieta zawiera ten tekst")
+    ] = None,
+    dry_run: Annotated[bool, typer.Option(help="Pokaż plan bez pobierania danych")] = False,
+    raw_dir: Annotated[Path, typer.Option(help="Katalog raw")] = DEFAULT_RAW_DIR,
     params: Annotated[Path, typer.Option(help="Plik konfiguracji")] = DEFAULT_PARAMS_PATH,
 ) -> None:
-    """Przegląda rynki stablecoin/fiat na giełdach z params.yaml i zapisuje katalog."""
+    """Pobiera dane przyrostowo do raw (Parquet, append-only) i zapisuje manifest."""
     settings = load_settings(params)
     now = datetime.now(UTC)
-    end_date = settings.period.effective_end_date(now.date())
-    n_venues = len(venue) if venue else len(settings.enabled_venues())
+    run_id = new_run_id(now)
+    sources = source or list(SOURCE_NAMES)
+
+    plan = collect_plans(settings, sources, now=now, venues=venue, log=typer.echo)
+    jobs = [j for j in plan.jobs if only is None or only.lower() in j.label.lower()]
+    typer.echo(f"\nPlan: {len(jobs)} zadań, {len(plan.errors)} błędów planowania (run {run_id})")
+    for name, message in plan.errors.items():
+        typer.echo(f"  BŁĄD PLANU {name}: {message}", err=True)
+    if dry_run:
+        for job in jobs:
+            typer.echo(f"  {job.source:<10} {job.label}")
+        return
+
+    results = run_jobs(
+        jobs,
+        RawStore(raw_dir),
+        run_id=run_id,
+        fetched_at=now,
+        overlap_days=settings.ingest.overlap_days,
+        workers=settings.ingest.workers,
+        on_result=_echo_result,
+    )
+    write_manifest(
+        raw_dir / "_runs" / f"{run_id}.json",
+        run_id=run_id,
+        fetched_at=now,
+        config_fingerprint=settings.fingerprint(),
+        versions=_versions(),
+        sources=sources,
+        plan_errors=plan.errors,
+        results=results,
+    )
+    failed = [r for r in results if r.status == "error"]
     typer.echo(
-        f"Przegląd {n_venues} giełd; próba: {settings.period.warmup_start_date} -> {end_date}"
+        f"\nGotowe: {len(results)} zadań, błędy: {len(failed)}, "
+        f"nowe rekordy: {sum(r.n_new for r in results)}, "
+        f"zmienione: {sum(r.n_changed for r in results)}"
     )
+    typer.echo(f"Manifest: {raw_dir / '_runs' / f'{run_id}.json'}")
 
-    result = discover_all(
-        settings,
-        end_date=end_date,
-        exchange_factory=make_exchange,
-        venues=venue,
-        retry_on=(ccxt.NetworkError,),
-        on_entry=_echo_entry,
-    )
-    write_catalog(
-        result,
-        settings,
-        output,
-        generated_at=now,
-        end_date=end_date,
-        ccxt_version=ccxt.__version__,
-    )
 
-    typer.echo("\n=== Waluty (sortowane wg płynności najlepszej pary) ===")
-    typer.echo(f"{'waluta':<7} {'giełdy':>6} {'od':<11} {'max dni':>8} {'wolumen':>12}  lista")
-    for row in summarize_by_currency(result.entries):
-        typer.echo(
-            f"{row['currency']!s:<7} {row['n_venues']!s:>6} {row['earliest_first']!s:<11} "
-            f"{row['max_n_obs']!s:>8} {row['max_median_volume_90d']!s:>12}  {row['venues']}"
-        )
+def _print_table(title: str, columns: list[str], rows: list[tuple[object, ...]]) -> None:
+    typer.echo(f"\n=== {title} ({len(rows)} wierszy) ===")
+    widths = [
+        max(len(c), *(len(str(r[i])) for r in rows)) if rows else len(c)
+        for i, c in enumerate(columns)
+    ]
+    typer.echo("  ".join(c.ljust(w) for c, w in zip(columns, widths, strict=True)))
+    for row in rows:
+        typer.echo("  ".join(str(v).ljust(w) for v, w in zip(row, widths, strict=True)))
 
-    unknown = sorted({q for d in result.venues.values() for q in d.unrecognized_quotes})
-    if unknown:
-        typer.echo(f"\nNotowania spoza fiat_quotes (sprawdź, czy brakuje waluty): {unknown}")
-    for name, message in result.errors.items():
-        typer.echo(f"Giełda {name} pominięta: {message}", err=True)
-    typer.echo(f"\nZapisano katalog: {output}")
+
+@app.command()
+def catalog(
+    dataset: Annotated[
+        list[str] | None, typer.Option("--dataset", "-d", help="Tylko wskazane zbiory")
+    ] = None,
+    raw_dir: Annotated[Path, typer.Option(help="Katalog raw")] = DEFAULT_RAW_DIR,
+    output_dir: Annotated[Path, typer.Option(help="Katalog na pliki CSV")] = DEFAULT_CATALOG_DIR,
+) -> None:
+    """Spis zawartości raw (zakresy, luki, płynność) liczony SQL-em z plików Parquet."""
+    tables = build_catalog(raw_dir, dataset)
+    if not tables:
+        typer.echo("Brak danych w raw. Najpierw uruchom: fxstable ingest")
+        raise typer.Exit(code=1)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for name, (columns, rows) in tables.items():
+        _print_table(name, columns, rows)
+        with (output_dir / f"{name}.csv").open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(columns)
+            writer.writerows(rows)
+    typer.echo(f"\nZapisano CSV: {output_dir}")

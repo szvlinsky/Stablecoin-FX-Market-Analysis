@@ -1,43 +1,67 @@
-# Konfiguracja przeglądu giełd. Wybór walut i reguły doboru dojdą w następnym kroku.
+ingest:
+  history_start: 2017-01-01   # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
+  overlap_days: 3             # ile dni wstecz pobieramy ponownie (wykrywanie korekt)
+  workers: 6                  # równolegle pobierane grupy (giełdy)
 
-period:
-  warmup_start_date: 2019-01-01   # historia przed próbą, na okna kroczące i opóźnienia
-  start_date: 2020-01-01
-  end_date: 2026-11-30            # zamrożone: zmiana = nowa wersja danych (null = do wczoraj UTC)
-
-# Giełdy (id z CCXT). enabled: false wyłącza giełdę bez usuwania jej z pliku.
-# page_limit: ile świec na zapytanie (pusto = domyślny limit giełdy).
-venues:
-  # globalne
-  binance: {page_limit: 1000}
-  okx: {}
-  bybit: {}
-  kucoin: {}
-  bitget: {}
-  gate: {}
-  mexc: {}
-  htx: {}
-  kraken: {}
-  coinbase: {}
-  bitfinex: {}
-  # lokalne, rynki wschodzące
-  bitso: {}        # MXN, ARS, BRL, COP
-  mercado: {}      # BRL
-  btcturk: {}      # TRY
-  #paribu: {}       # TRY
-  #zonda: {}        # PLN
-  luno: {}         # ZAR, NGN
-  whitebit: {}     # UAH
-  indodax: {}      # IDR
-  #bitkub: {}       # THB
-
-discovery:
-  stable_bases: [USDT, USDC, FDUSD, DAI]
-  # Waluty fiducjarne, których szukamy jako notowań stablecoinów. Lista jest szeroka celowo:
-  # po przeglądzie raport pokaże też waluty spoza listy (unrecognized_quotes).
-  fiat_quotes: [
-    AED, ARS, AUD, BDT, BOB, BRL, CAD, CHF, CLP, CNY, COP, CRC, CZK, DKK, DOP, EGP, EUR, GBP,
-    GEL, GHS, HKD, HUF, IDR, ILS, INR, JPY, KES, KRW, KZT, LKR, MAD, MXN, MYR, NGN, NOK, NZD,
-    PEN, PHP, PKR, PLN, PYG, RON, RUB, SAR, SEK, SGD, THB, TRY, TWD, TZS, UAH, UGX, USD, UYU,
-    VES, VND, ZAR, ZMW
+ccxt:
+  stable_bases: [USDT, USDC]
+  currencies: [
+    TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, NGN, KRW, IDR, PHP, INR, KZT,
+    USD, EUR, GBP, AUD, CAD, CHF, JPY
   ]
+  venues:
+    binance: {page_limit: 1000}
+    bitso: {}
+    btcturk: {}
+    whitebit: {}
+    okx: {}
+    foxbit: {}
+    luno:
+      credentials_env: {apiKey: LUNO_API_KEY, secret: LUNO_API_SECRET}
+    bitfinex: {}
+    kraken: {}
+    indodax: {}
+    upbit: {}
+    bithumb: {}
+    bybit: {}
+    bitget: {}
+  # Pary spoza wzorca stablecoin/fiat (kontrole z pracy MFW: BTC i relacja USDC/USDT)
+  extra_pairs:
+    binance: [BTC/USDT, USDC/USDT]
+
+yahoo_fx:
+  tickers:                    # waluta: ticker Yahoo (kierunek jak w tickerze: USDTRY = TRY za 1 USD)
+    TRY: USDTRY=X
+    BRL: USDBRL=X
+    ARS: USDARS=X
+    MXN: USDMXN=X
+    COP: USDCOP=X
+    PLN: USDPLN=X
+    UAH: USDUAH=X
+    ZAR: USDZAR=X
+    NGN: USDNGN=X
+    KRW: USDKRW=X
+    IDR: USDIDR=X
+    PHP: USDPHP=X
+    INR: USDINR=X
+    KZT: USDKZT=X
+    EUR: EURUSD=X
+    GBP: GBPUSD=X
+    AUD: AUDUSD=X
+    CAD: USDCAD=X
+    CHF: USDCHF=X
+    JPY: USDJPY=X
+
+bluelytics:
+  url: https://api.bluelytics.com.ar/v2/evolution.json
+
+defillama:
+  base_url: https://stablecoins.llama.fi
+  symbols: [USDT, USDC, DAI]  # plus seria "total" (cała kapitalizacja stablecoinów)
+
+fred:
+  base_url: https://api.stlouisfed.org/fred
+  api_key_env: FRED_API_KEY
+  series:
+    VIXCLS: {lag_days: 2}      # lag_days = konserwatywna reguła dostępności (do weryfikacji)
+    DTWEXBGS: {lag_days: 8}    # szeroki indeks dolara: publikacja tygodniowa
