@@ -10,10 +10,17 @@ import ccxt
 
 from fxstable.config import Settings
 from fxstable.ingestion.http import get_json
-from fxstable.ingestion.sources import bluelytics, ccxt_ohlcv, defillama, fred, yahoo_fx
+from fxstable.ingestion.sources import (
+    bluelytics,
+    ccxt_ohlcv,
+    defillama,
+    fred,
+    yahoo_fx,
+    yahoo_market,
+)
 from fxstable.ingestion.sources.base import Job, PlanResult
 
-SOURCE_NAMES = ("ccxt", "yahoo_fx", "bluelytics", "defillama", "fred")
+SOURCE_NAMES = ("ccxt", "yahoo_fx", "yahoo_market", "bluelytics", "defillama", "fred")
 
 
 def collect_plans(
@@ -38,6 +45,8 @@ def collect_plans(
             )
         elif name == "yahoo_fx":
             result = yahoo_fx.plan(settings, now=now, download=yahoo_fx.yfinance_download)
+        elif name == "yahoo_market":
+            result = yahoo_market.plan(settings, now=now, download=yahoo_market.yfinance_download)
         elif name == "bluelytics":
             result = bluelytics.plan(settings, now=now, fetch_json=get_json)
         elif name == "defillama":

@@ -30,7 +30,7 @@ ccxt:
     binance: [BTC/USDT, USDC/USDT]
 
 yahoo_fx:
-  tickers:                    # waluta: ticker Yahoo (kierunek jak w tickerze: USDTRY = TRY za 1 USD)
+  tickers: # waluta: ticker Yahoo (kierunek jak w tickerze: USDTRY = TRY za 1 USD)
     TRY: USDTRY=X
     BRL: USDBRL=X
     ARS: USDARS=X
@@ -52,6 +52,14 @@ yahoo_fx:
     CHF: USDCHF=X
     JPY: USDJPY=X
 
+yahoo_market:
+  series:
+    BRENT: BZ=F # ropa Brent (eksporterzy: MXN, COP, BRL; importerzy: TRY, PLN)
+    GOLD: GC=F # złoto (aktywo bezpieczne)
+    COPPER: HG=F # miedź (globalny popyt przemysłowy)
+    SOYBEAN: ZS=F # soja (BRL, ARS)
+    COFFEE: KC=F # kawa (BRL, COP)
+
 bluelytics:
   url: https://api.bluelytics.com.ar/v2/evolution.json
 
@@ -65,3 +73,9 @@ fred:
   series:
     VIXCLS: {lag_days: 2}      # lag_days = konserwatywna reguła dostępności (do weryfikacji)
     DTWEXBGS: {lag_days: 8}    # szeroki indeks dolara: publikacja tygodniowa
+    DGS3MO: {lag_days: 2}      # rentowność 3-mies. bonów USA (stopa krótka, H.15)
+    DGS2: {lag_days: 2}        # rentowność 2-letnich obligacji USA
+    DGS10: {lag_days: 2}       # rentowność 10-letnich obligacji USA
+    DFF: {lag_days: 2}         # efektywna stopa Fed Funds (dzienna)
+    DTWEXEMEGS: {lag_days: 8}  # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
+    DCOILBRENTEU: {lag_days: 9}  # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F

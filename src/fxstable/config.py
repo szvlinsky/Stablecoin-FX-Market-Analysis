@@ -52,6 +52,10 @@ class YahooFxConfig(_Strict):
     tickers: dict[str, str] = Field(min_length=1)
 
 
+class YahooMarketConfig(_Strict):
+    series: dict[str, str] = Field(min_length=1)
+
+
 class BluelyticsConfig(_Strict):
     url: str
 
@@ -75,6 +79,7 @@ class Settings(_Strict):
     ingest: IngestConfig
     ccxt: CcxtConfig
     yahoo_fx: YahooFxConfig
+    yahoo_market: YahooMarketConfig
     bluelytics: BluelyticsConfig
     defillama: DefiLlamaConfig
     fred: FredConfig

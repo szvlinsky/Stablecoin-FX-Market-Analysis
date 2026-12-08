@@ -8,7 +8,8 @@ __pycache__/
 .ipynb_checkpoints/
 .env
 data/*
-scripts/*
+scripts/
 !data/*.dvc
 mlruns/
 *.db
+notebooks/

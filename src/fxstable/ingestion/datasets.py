@@ -81,6 +81,20 @@ YAHOO_FX = Dataset(
     time_col="date",
 )
 
+YAHOO_MARKET = Dataset(
+    name="yahoo_market",
+    columns=(
+        *_string("series", "ticker"),
+        Column("date", "date"),
+        *_float("open", "high", "low", "close"),
+        Column("available_at_utc", "timestamp"),
+    ),
+    key=("series", "date"),
+    values=("open", "high", "low", "close"),
+    partition=("series",),
+    time_col="date",
+)
+
 BLUELYTICS = Dataset(
     name="bluelytics",
     columns=(
@@ -123,4 +137,12 @@ FRED = Dataset(
     time_col="date",
 )
 
-ALL_DATASETS = (CCXT_OHLCV, CCXT_MARKETS, YAHOO_FX, BLUELYTICS, DEFILLAMA_STABLECOINS, FRED)
+ALL_DATASETS = (
+    CCXT_OHLCV,
+    CCXT_MARKETS,
+    YAHOO_FX,
+    YAHOO_MARKET,
+    BLUELYTICS,
+    DEFILLAMA_STABLECOINS,
+    FRED,
+)
