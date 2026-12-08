@@ -19,6 +19,7 @@ BASE: dict[str, Any] = {
         "extra_pairs": {},
     },
     "yahoo_fx": {"tickers": {"TRY": "USDTRY=X", "EUR": "EURUSD=X"}},
+    "yahoo_market": {"series": {"SPX": "^GSPC"}},
     "bluelytics": {"url": "https://example.test/evolution.json"},
     "defillama": {"base_url": "https://example.test", "symbols": ["USDT", "USDC"]},
     "fred": {
