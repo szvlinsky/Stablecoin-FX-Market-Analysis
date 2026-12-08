@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING, Any
 from fxstable.ingestion.datasets import YAHOO_MARKET
 from fxstable.ingestion.errors import classify_error, short_message
 from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult, day_start, keep_available
-from fxstable.ingestion.sources.yahoo_fx import Bar, Downloader, yfinance_download
+from fxstable.ingestion.sources.yahoo_fx import Bar, Downloader
+from fxstable.ingestion.sources.yahoo_fx import yfinance_download as yfinance_download
 
 if TYPE_CHECKING:
     from fxstable.config import Settings
