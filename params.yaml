@@ -1,0 +1,81 @@
+ingest:
+  history_start: 2017-01-01   # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
+  overlap_days: 3             # ile dni wstecz pobieramy ponownie (wykrywanie korekt)
+  workers: 6                  # równolegle pobierane grupy (giełdy)
+
+ccxt:
+  stable_bases: [USDT, USDC]
+  currencies: [
+    TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, NGN, KRW, IDR, PHP, INR, KZT,
+    USD, EUR, GBP, AUD, CAD, CHF, JPY
+  ]
+  venues:
+    binance: {page_limit: 1000}
+    bitso: {}
+    btcturk: {}
+    whitebit: {}
+    okx: {}
+    foxbit: {}
+    luno:
+      credentials_env: {apiKey: LUNO_API_KEY, secret: LUNO_API_SECRET}
+    bitfinex: {}
+    kraken: {}
+    indodax: {}
+    upbit: {}
+    bithumb: {}
+    bybit: {}
+    bitget: {}
+  # Pary spoza wzorca stablecoin/fiat (kontrole z pracy MFW: BTC i relacja USDC/USDT)
+  extra_pairs:
+    binance: [BTC/USDT, USDC/USDT]
+
+yahoo_fx:
+  tickers: # waluta: ticker Yahoo (kierunek jak w tickerze: USDTRY = TRY za 1 USD)
+    TRY: USDTRY=X
+    BRL: USDBRL=X
+    ARS: USDARS=X
+    MXN: USDMXN=X
+    COP: USDCOP=X
+    PLN: USDPLN=X
+    UAH: USDUAH=X
+    ZAR: USDZAR=X
+    NGN: USDNGN=X
+    KRW: USDKRW=X
+    IDR: USDIDR=X
+    PHP: USDPHP=X
+    INR: USDINR=X
+    KZT: USDKZT=X
+    EUR: EURUSD=X
+    GBP: GBPUSD=X
+    AUD: AUDUSD=X
+    CAD: USDCAD=X
+    CHF: USDCHF=X
+    JPY: USDJPY=X
+
+yahoo_market:
+  series:
+    BRENT: BZ=F # ropa Brent (eksporterzy: MXN, COP, BRL; importerzy: TRY, PLN)
+    GOLD: GC=F # złoto (aktywo bezpieczne)
+    COPPER: HG=F # miedź (globalny popyt przemysłowy)
+    SOYBEAN: ZS=F # soja (BRL, ARS)
+    COFFEE: KC=F # kawa (BRL, COP)
+
+bluelytics:
+  url: https://api.bluelytics.com.ar/v2/evolution.json
+
+defillama:
+  base_url: https://stablecoins.llama.fi
+  symbols: [USDT, USDC, DAI]  # plus seria "total" (cała kapitalizacja stablecoinów)
+
+fred:
+  base_url: https://api.stlouisfed.org/fred
+  api_key_env: FRED_API_KEY
+  series:
+    VIXCLS: {lag_days: 2}      # lag_days = konserwatywna reguła dostępności (do weryfikacji)
+    DTWEXBGS: {lag_days: 8}    # szeroki indeks dolara: publikacja tygodniowa
+    DGS3MO: {lag_days: 2}      # rentowność 3-mies. bonów USA (stopa krótka, H.15)
+    DGS2: {lag_days: 2}        # rentowność 2-letnich obligacji USA
+    DGS10: {lag_days: 2}       # rentowność 10-letnich obligacji USA
+    DFF: {lag_days: 2}         # efektywna stopa Fed Funds (dzienna)
+    DTWEXEMEGS: {lag_days: 8}  # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
+    DCOILBRENTEU: {lag_days: 9}  # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
