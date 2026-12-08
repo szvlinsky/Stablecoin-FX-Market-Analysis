@@ -13,3 +13,4 @@ scripts/
 mlruns/
 *.db
 notebooks/
+docs/
