@@ -1,5 +1,5 @@
 ingest:
-  history_start: 2017-01-01   # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
+  history_start: "2017-01-01"   # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
   overlap_days: 3             # ile dni wstecz pobieramy ponownie (wykrywanie korekt)
   workers: 6                  # równolegle pobierane grupy (giełdy)
 

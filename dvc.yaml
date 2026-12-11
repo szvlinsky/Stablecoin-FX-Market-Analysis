@@ -1,0 +1,18 @@
+stages:
+  ingest:
+    cmd: uv run fxstable ingest
+    deps:
+      - src/fxstable/cli.py
+      - src/fxstable/config.py
+      - src/fxstable/ingestion
+    params:
+      - ingest
+      - ccxt
+      - yahoo_fx
+      - yahoo_market
+      - bluelytics
+      - defillama
+      - fred
+    outs:
+      - data/raw:
+          persist: true
