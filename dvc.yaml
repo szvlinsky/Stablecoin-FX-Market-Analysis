@@ -16,3 +16,15 @@ stages:
     outs:
       - data/raw:
           persist: true
+
+  preprocess:
+      cmd: uv run python -m fxstable.preprocessing.pipeline
+      deps:
+        - data/raw
+        - src/fxstable/config.py
+        - src/fxstable/preprocessing
+      params:
+        - ingest.history_start
+        - preprocess
+      outs:
+        - data/processed

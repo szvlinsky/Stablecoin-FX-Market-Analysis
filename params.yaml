@@ -1,7 +1,7 @@
 ingest:
-  history_start: "2017-01-01"   # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
-  overlap_days: 3             # ile dni wstecz pobieramy ponownie (wykrywanie korekt)
-  workers: 6                  # równolegle pobierane grupy (giełdy)
+  history_start: "2017-01-01" # raw zawiera pełną historię; okno badania zawęża dopiero eksperyment
+  overlap_days: 3 # ile dni wstecz pobieramy ponownie (wykrywanie korekt)
+  workers: 6 # równolegle pobierane grupy (giełdy)
 
 ccxt:
   stable_bases: [USDT, USDC]
@@ -9,6 +9,7 @@ ccxt:
     TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, NGN, KRW, IDR, PHP, INR, KZT,
     USD, EUR, GBP, AUD, CAD, CHF, JPY
   ]
+
   venues:
     binance: {page_limit: 1000}
     bitso: {}
@@ -71,11 +72,25 @@ fred:
   base_url: https://api.stlouisfed.org/fred
   api_key_env: FRED_API_KEY
   series:
-    VIXCLS: {lag_days: 2}      # lag_days = konserwatywna reguła dostępności (do weryfikacji)
-    DTWEXBGS: {lag_days: 8}    # szeroki indeks dolara: publikacja tygodniowa
-    DGS3MO: {lag_days: 2}      # rentowność 3-mies. bonów USA (stopa krótka, H.15)
-    DGS2: {lag_days: 2}        # rentowność 2-letnich obligacji USA
-    DGS10: {lag_days: 2}       # rentowność 10-letnich obligacji USA
-    DFF: {lag_days: 2}         # efektywna stopa Fed Funds (dzienna)
-    DTWEXEMEGS: {lag_days: 8}  # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
-    DCOILBRENTEU: {lag_days: 9}  # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
+    VIXCLS: {lag_days: 2} # lag_days = konserwatywna reguła dostępności (do weryfikacji)
+    DTWEXBGS: {lag_days: 8} # szeroki indeks dolara: publikacja tygodniowa
+    DGS3MO: {lag_days: 2} # rentowność 3-mies. bonów USA (stopa krótka, H.15)
+    DGS2: {lag_days: 2} # rentowność 2-letnich obligacji USA
+    DGS10: {lag_days: 2} # rentowność 10-letnich obligacji USA
+    DFF: {lag_days: 2} # efektywna stopa Fed Funds (dzienna)
+    DTWEXEMEGS: {lag_days: 8} # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
+    DCOILBRENTEU: {lag_days: 9} # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
+
+preprocess:
+  output_dir: data/processed
+  end_date: null                  # null = ostatni pełny dzień wczorajszy (UTC); lub "YYYY-MM-DD"
+  enforce_available_at_utc: true  # w dniu d dopuszczamy tylko rekordy z available_at_utc <= koniec dnia d (UTC)
+  drop_non_positive: true         # ceny, kursy i podaż > 0; wolumen >= 0
+  default_max_ffill_days: 0
+  max_ffill_days:
+    ccxt_ohlcv: 0                 # 24/7: domyślnie brak ffill (czyste NaN + flagi)
+    defillama: 1
+    yahoo_fx: 3                   # weekend + 1 dzień świąteczny
+    yahoo_market: 3
+    bluelytics: 3
+    fred: 5                       # serie dzienne/tygodniowe z opóźnieniem publikacji
