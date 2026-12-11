@@ -1,0 +1,136 @@
+schema: '2.0'
+stages:
+  ingest:
+    cmd: uv run fxstable ingest
+    deps:
+    - path: src/fxstable/cli.py
+      hash: md5
+      md5: 6ce420d12b09bf9177f06551bc3eeda7
+      size: 5342
+    - path: src/fxstable/config.py
+      hash: md5
+      md5: a1b4eaa7af47efeb2e0c46446f631426
+      size: 3363
+    - path: src/fxstable/ingestion
+      hash: md5
+      md5: c2015104007d471a1857f0c8de1a94da.dir
+      size: 115841
+      nfiles: 34
+    params:
+      params.yaml:
+        bluelytics:
+          url: https://api.bluelytics.com.ar/v2/evolution.json
+        ccxt:
+          stable_bases:
+          - USDT
+          - USDC
+          currencies:
+          - TRY
+          - BRL
+          - ARS
+          - MXN
+          - COP
+          - PLN
+          - UAH
+          - ZAR
+          - NGN
+          - KRW
+          - IDR
+          - PHP
+          - INR
+          - KZT
+          - USD
+          - EUR
+          - GBP
+          - AUD
+          - CAD
+          - CHF
+          - JPY
+          venues:
+            binance:
+              page_limit: 1000
+            bitso: {}
+            btcturk: {}
+            whitebit: {}
+            okx: {}
+            foxbit: {}
+            luno:
+              credentials_env:
+                apiKey: LUNO_API_KEY
+                secret: LUNO_API_SECRET
+            bitfinex: {}
+            kraken: {}
+            indodax: {}
+            upbit: {}
+            bithumb: {}
+            bybit: {}
+            bitget: {}
+          extra_pairs:
+            binance:
+            - BTC/USDT
+            - USDC/USDT
+        defillama:
+          base_url: https://stablecoins.llama.fi
+          symbols:
+          - USDT
+          - USDC
+          - DAI
+        fred:
+          base_url: https://api.stlouisfed.org/fred
+          api_key_env: FRED_API_KEY
+          series:
+            VIXCLS:
+              lag_days: 2
+            DTWEXBGS:
+              lag_days: 8
+            DGS3MO:
+              lag_days: 2
+            DGS2:
+              lag_days: 2
+            DGS10:
+              lag_days: 2
+            DFF:
+              lag_days: 2
+            DTWEXEMEGS:
+              lag_days: 8
+            DCOILBRENTEU:
+              lag_days: 9
+        ingest:
+          history_start: '2017-01-01'
+          overlap_days: 3
+          workers: 6
+        yahoo_fx:
+          tickers:
+            TRY: USDTRY=X
+            BRL: USDBRL=X
+            ARS: USDARS=X
+            MXN: USDMXN=X
+            COP: USDCOP=X
+            PLN: USDPLN=X
+            UAH: USDUAH=X
+            ZAR: USDZAR=X
+            NGN: USDNGN=X
+            KRW: USDKRW=X
+            IDR: USDIDR=X
+            PHP: USDPHP=X
+            INR: USDINR=X
+            KZT: USDKZT=X
+            EUR: EURUSD=X
+            GBP: GBPUSD=X
+            AUD: AUDUSD=X
+            CAD: USDCAD=X
+            CHF: USDCHF=X
+            JPY: USDJPY=X
+        yahoo_market:
+          series:
+            BRENT: BZ=F
+            GOLD: GC=F
+            COPPER: HG=F
+            SOYBEAN: ZS=F
+            COFFEE: KC=F
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: bb9d88a8fca43ae79010cb5007d447c6.dir
+      size: 7002076
+      nfiles: 268
