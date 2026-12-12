@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import duckdb
 import pandas as pd
@@ -23,6 +23,11 @@ def _to_date(value: date | str | None, *, fallback: date) -> date:
     return date.fromisoformat(str(value))
 
 
+def _df_to_str_records(df: pd.DataFrame) -> list[dict[str, Any]]:
+    raw_records = df.to_dict(orient="records")
+    return [{str(k): v for k, v in row.items()} for row in raw_records]
+
+
 def _read_raw_glob(con: duckdb.DuckDBPyConnection, pattern: str) -> list[dict[str, Any]]:
     """Odczytuje pliki Parquet z katalogu raw przez DuckDB (zwraca liste slownikow)."""
     files = list(Path(".").glob(pattern))
@@ -32,7 +37,7 @@ def _read_raw_glob(con: duckdb.DuckDBPyConnection, pattern: str) -> list[dict[st
     df = con.execute(query).df()
     if df.empty:
         return []
-    return df.to_dict(orient="records")
+    return _df_to_str_records(df)
 
 
 def _align_grouped(
@@ -60,9 +65,8 @@ def _align_grouped(
 
     frames: list[pd.DataFrame] = []
     for keys, grp in df_all.groupby(group_cols, dropna=False):
-        if not isinstance(keys, tuple):
-            keys = (keys,)
-        grp_records = grp.to_dict(orient="records")
+        key_tuple: tuple[Any, ...] = keys if isinstance(keys, tuple) else (keys,)
+        grp_records = _df_to_str_records(grp)
         aligned = align_series_to_utc_grid(
             grp_records,
             date_col=date_col,
@@ -72,13 +76,13 @@ def _align_grouped(
         )
         aligned = aligned.reset_index().rename(columns={"index": "date"})
 
-        for col_name, key_val in zip(group_cols, keys, strict=True):
-            aligned[col_name] = key_val
+        for col_name, key_val in zip(group_cols, key_tuple, strict=True):
+            aligned[col_name] = cast(Any, key_val)
 
         for m_col in meta_cols:
             if m_col in grp.columns and m_col not in aligned.columns:
                 non_null = grp[m_col].dropna()
-                aligned[m_col] = non_null.iloc[-1] if not non_null.empty else pd.NA
+                aligned[m_col] = cast(Any, non_null.iloc[-1]) if not non_null.empty else pd.NA
 
         frames.append(aligned)
 

@@ -91,7 +91,10 @@ def align_series_to_utc_grid(
     )
     last_obs_date = obs_dates.ffill()
     days_since = (pd.Series(grid, index=grid) - last_obs_date).dt.days
-    out["days_since_obs"] = days_since.where(last_obs_date.notna(), pd.NA).astype("Int64")
+    days_col = pd.Series(pd.NA, index=out.index, dtype="Int64")
+    valid_mask = last_obs_date.notna()
+    days_col.loc[valid_mask] = days_since.loc[valid_mask].astype("Int64")
+    out["days_since_obs"] = days_col
 
     if spec.max_ffill_days > 0:
         for col in value_list:
