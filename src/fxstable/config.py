@@ -14,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PARAMS_PATH = PROJECT_ROOT / "params.yaml"
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
 DEFAULT_CATALOG_DIR = PROJECT_ROOT / "data" / "catalog"
+DEFAULT_PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 
 
 class _Strict(BaseModel):
@@ -75,6 +76,18 @@ class FredConfig(_Strict):
     series: dict[str, FredSeriesConfig] = Field(min_length=1)
 
 
+class PreprocessConfig(_Strict):
+    output_dir: Path = DEFAULT_PROCESSED_DIR
+    end_date: date | None = None
+    enforce_available_at_utc: bool = True
+    drop_non_positive: bool = True
+    default_max_ffill_days: int = Field(default=0, ge=0)
+    max_ffill_days: dict[str, int] = {}
+
+    def ffill_limit_for(self, dataset_name: str) -> int:
+        return self.max_ffill_days.get(dataset_name, self.default_max_ffill_days)
+
+
 class Settings(_Strict):
     ingest: IngestConfig
     ccxt: CcxtConfig
@@ -83,6 +96,7 @@ class Settings(_Strict):
     bluelytics: BluelyticsConfig
     defillama: DefiLlamaConfig
     fred: FredConfig
+    preprocess: PreprocessConfig = PreprocessConfig()
 
     def enabled_venues(self) -> dict[str, VenueConfig]:
         return {name: cfg for name, cfg in self.ccxt.venues.items() if cfg.enabled}
@@ -103,5 +117,6 @@ class Settings(_Strict):
 
 def load_settings(path: Path = DEFAULT_PARAMS_PATH) -> Settings:
     """Wczytuje i waliduje params.yaml."""
+    path = Path(path)
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     return Settings.model_validate(raw)
