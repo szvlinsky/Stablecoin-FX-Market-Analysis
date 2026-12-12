@@ -9,8 +9,8 @@ stages:
       size: 5342
     - path: src/fxstable/config.py
       hash: md5
-      md5: fc0ac9a02cbd48aa89bebe0b9ba004d2
-      size: 3922
+      md5: c056cd035962865b55069b3debeef584
+      size: 3926
     - path: src/fxstable/ingestion
       hash: md5
       md5: c2015104007d471a1857f0c8de1a94da.dir
@@ -131,25 +131,25 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: 03b622841f6e4c29a3afa4843a6fc139.dir
-      size: 7094116
-      nfiles: 272
+      md5: f448fe2e089e3865de2350fad7c1d265.dir
+      size: 7596774
+      nfiles: 391
   preprocess:
     cmd: uv run python -m fxstable.preprocessing.pipeline
     deps:
     - path: data/raw
       hash: md5
-      md5: 03b622841f6e4c29a3afa4843a6fc139.dir
-      size: 7094116
-      nfiles: 272
+      md5: f448fe2e089e3865de2350fad7c1d265.dir
+      size: 7596774
+      nfiles: 391
     - path: src/fxstable/config.py
       hash: md5
-      md5: fc0ac9a02cbd48aa89bebe0b9ba004d2
-      size: 3922
+      md5: c056cd035962865b55069b3debeef584
+      size: 3926
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 76cc9fe94d5e69d396963e9cd84cb266.dir
-      size: 36717
+      md5: 00048ed277a1b87c32b81c4db7c02519.dir
+      size: 37698
       nfiles: 8
     params:
       params.yaml:
@@ -170,6 +170,6 @@ stages:
     outs:
     - path: data/processed
       hash: md5
-      md5: f3ce8ee9f4b4d9c54eed1d2775964851.dir
-      size: 5225522
+      md5: 6366c1b0fd1ebf5b64b6a3fea64a39db.dir
+      size: 4841595
       nfiles: 4
