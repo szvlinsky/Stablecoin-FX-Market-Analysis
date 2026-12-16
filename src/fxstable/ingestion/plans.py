@@ -14,13 +14,22 @@ from fxstable.ingestion.sources import (
     bluelytics,
     ccxt_ohlcv,
     defillama,
+    fear_greed,
     fred,
     yahoo_fx,
     yahoo_market,
 )
 from fxstable.ingestion.sources.base import Job, PlanResult
 
-SOURCE_NAMES = ("ccxt", "yahoo_fx", "yahoo_market", "bluelytics", "defillama", "fred")
+SOURCE_NAMES = (
+    "ccxt",
+    "yahoo_fx",
+    "yahoo_market",
+    "bluelytics",
+    "defillama",
+    "fred",
+    "fear_greed",
+)
 
 
 def collect_plans(
@@ -51,6 +60,8 @@ def collect_plans(
             result = bluelytics.plan(settings, now=now, fetch_json=get_json)
         elif name == "defillama":
             result = defillama.plan(settings, now=now, fetch_json=get_json)
+        elif name == "fear_greed":
+            result = fear_greed.plan(settings, now=now, fetch_json=get_json)
         else:
             api_key = os.environ.get(settings.fred.api_key_env)
             result = fred.plan(settings, now=now, fetch_json=get_json, api_key=api_key)

@@ -137,6 +137,19 @@ FRED = Dataset(
     time_col="date",
 )
 
+FEAR_GREED = Dataset(
+    name="fear_greed",
+    columns=(
+        Column("date", "date"),
+        *_float("value"),
+        Column("available_at_utc", "timestamp"),
+    ),
+    key=("date",),
+    values=("value",),
+    partition=(),
+    time_col="date",
+)
+
 ALL_DATASETS = (
     CCXT_OHLCV,
     CCXT_MARKETS,
@@ -145,4 +158,5 @@ ALL_DATASETS = (
     BLUELYTICS,
     DEFILLAMA_STABLECOINS,
     FRED,
+    FEAR_GREED,
 )

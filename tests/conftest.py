@@ -21,11 +21,22 @@ BASE: dict[str, Any] = {
     "yahoo_fx": {"tickers": {"TRY": "USDTRY=X", "EUR": "EURUSD=X"}},
     "yahoo_market": {"series": {"SPX": "^GSPC"}},
     "bluelytics": {"url": "https://example.test/evolution.json"},
+    "fear_greed": {"url": "https://example.test/fng/"},
     "defillama": {"base_url": "https://example.test", "symbols": ["USDT", "USDC"]},
     "fred": {
         "base_url": "https://example.test/fred",
         "api_key_env": "FRED_API_KEY",
         "series": {"VIXCLS": {"lag_days": 2}},
+    },
+    "sample": {"start": "2026-01-05", "end": "2026-01-30"},
+    "preprocess": {
+        "currencies": ["TRY"],
+        "aux": {
+            "usd_leg": {"venue": "alpha", "symbol": "USDT/USD"},
+            "btc": {"venue": "alpha", "symbol": "BTC/USDT"},
+            "usdc_usdt": {"venue": "beta", "symbol": "USDC/USDT"},
+        },
+        "max_age_days": {"ccxt": 3},
     },
 }
 

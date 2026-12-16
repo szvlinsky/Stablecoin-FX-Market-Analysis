@@ -1,132 +1,76 @@
-"""Kontrakty kolumn i typow dla tabel warstwy processed (silver)."""
+"""Kontrakty tabel silver: kolejność kolumn, typy i sprawdzenie przed zapisem.
+
+Typy: str, float, int, bool; any = bez rzutowania (czas, wartości nullable).
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from typing import Any
 
 import pandas as pd
 
+from fxstable.preprocessing.validate import PreprocessingError
 
-@dataclass(frozen=True)
-class TableSchema:
-    name: str
-    columns: tuple[str, ...]
-    float_cols: tuple[str, ...] = ()
-    bool_cols: tuple[str, ...] = ("is_observed", "is_imputed")
-    int64_cols: tuple[str, ...] = ("days_since_obs",)
+Schema = dict[str, str]
 
+CRYPTO_DAILY: Schema = {
+    "venue": "str", "symbol": "str", "base": "str", "quote": "str",
+    "date": "any", "open_time_utc": "any", "available_at_utc": "any",
+    "open": "float", "high": "float", "low": "float", "close": "float", "volume": "float",
+    "ret_log": "float", "gap_days": "float", "segment_id": "int",
+    "zero_volume": "bool", "price_jump": "bool", "utc_aligned": "bool",
+    "delisted": "bool", "history_capped": "bool", "volume_units_verified": "bool",
+}  # fmt: skip
 
-FX_RATES_SCHEMA = TableSchema(
-    name="fx_rates",
-    columns=(
-        "date",
-        "source",
-        "pair",
-        "ticker",
-        "base_ccy",
-        "quote_ccy",
-        "rate_type",
-        "open",
-        "high",
-        "low",
-        "close",
-        "value_buy",
-        "value_sell",
-        "is_observed",
-        "is_imputed",
-        "days_since_obs",
-    ),
-    float_cols=("open", "high", "low", "close", "value_buy", "value_sell"),
-)
+FX_DAILY: Schema = {
+    "pair": "str", "date": "any",
+    "open": "float", "high": "float", "low": "float", "close": "float",
+    "ret_log": "float", "gap_days": "float",
+    "snapshot_utc": "any", "available_at_utc": "any",
+    "nonpositive": "bool", "stale_quote": "bool", "jump": "bool",
+}  # fmt: skip
 
-MACRO_MARKET_SCHEMA = TableSchema(
-    name="macro_market",
-    columns=(
-        "date",
-        "source",
-        "series",
-        "series_id",
-        "ticker",
-        "value",
-        "open",
-        "high",
-        "low",
-        "close",
-        "is_observed",
-        "is_imputed",
-        "days_since_obs",
-    ),
-    float_cols=("value", "open", "high", "low", "close"),
-)
+REFERENCE_DAILY: Schema = {
+    "name": "str", "source": "str", "date": "any", "value": "float",
+    "available_at_utc": "any", "gap_days": "float", "nonpositive": "bool", "jump": "bool",
+}  # fmt: skip
 
-STABLECOIN_MARKETS_SCHEMA = TableSchema(
-    name="stablecoin_markets",
-    columns=(
-        "date",
-        "venue",
-        "symbol",
-        "base",
-        "quote",
-        "timeframe",
-        "active",
-        "maker",
-        "taker",
-        "open",
-        "high",
-        "low",
-        "close",
-        "volume",
-        "is_observed",
-        "is_imputed",
-        "days_since_obs",
-    ),
-    float_cols=("maker", "taker", "open", "high", "low", "close", "volume"),
-    bool_cols=("active", "is_observed", "is_imputed"),
-)
+SERIES_STATS: Schema = {
+    "venue": "str", "symbol": "str", "base": "str", "quote": "str", "active": "any",
+    "first_day": "any", "last_day": "any", "n_obs": "int", "history_days": "int",
+    "missing_share": "float", "longest_gap_days": "int", "zero_volume_share": "float",
+    "open_hour_max": "float", "vol_median": "float",
+}  # fmt: skip
 
-STABLECOIN_SUPPLY_SCHEMA = TableSchema(
-    name="stablecoin_supply",
-    columns=(
-        "date",
-        "series",
-        "circulating_usd",
-        "is_observed",
-        "is_imputed",
-        "days_since_obs",
-    ),
-    float_cols=("circulating_usd",),
-)
+SERIES_SELECTION: Schema = {
+    "currency": "str", "role": "str", "venue": "str", "symbol": "str",
+    "vol_median": "float", "first_day": "any", "last_day": "any", "source": "str",
+}  # fmt: skip
 
-ALL_SCHEMAS: dict[str, TableSchema] = {
-    schema.name: schema
-    for schema in (
-        FX_RATES_SCHEMA,
-        MACRO_MARKET_SCHEMA,
-        STABLECOIN_MARKETS_SCHEMA,
-        STABLECOIN_SUPPLY_SCHEMA,
-    )
+SCHEMAS: dict[str, Schema] = {
+    "crypto_daily": CRYPTO_DAILY,
+    "fx_daily": FX_DAILY,
+    "reference_daily": REFERENCE_DAILY,
+    "series_stats": SERIES_STATS,
+    "series_selection": SERIES_SELECTION,
 }
 
+_CASTS: dict[str, Any] = {"float": "float64", "int": "int64", "bool": "bool"}
 
-def enforce_schema(df: pd.DataFrame, schema: TableSchema) -> pd.DataFrame:
-    """Zapewnia komplet kolumn, ich kolejnosc oraz spojne typy przed zapisem Parquet."""
-    out = df.copy()
-    for col in schema.columns:
-        if col not in out.columns:
-            out[col] = pd.NA
 
-    out = out[list(schema.columns)]
+def empty(name: str) -> pd.DataFrame:
+    """Pusta tabela o kontrakcie `name` (gdy brak danych wejściowych)."""
+    return conform(pd.DataFrame(columns=list(SCHEMAS[name])), name)
 
-    if "date" in out.columns:
-        out["date"] = pd.to_datetime(out["date"], errors="coerce").dt.date
 
-    for col in schema.float_cols:
-        out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
-
-    for col in schema.int64_cols:
-        out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
-
-    for col in schema.bool_cols:
-        out[col] = out[col].fillna(False).astype("bool")
-
-    return out
+def conform(frame: pd.DataFrame, name: str) -> pd.DataFrame:
+    """Wymusza kolumny, ich kolejność i typy; brak kolumny to błąd kontraktu."""
+    schema = SCHEMAS[name]
+    missing = [column for column in schema if column not in frame.columns]
+    if missing:
+        raise PreprocessingError(f"{name}: brak kolumn {missing}")
+    out = frame[list(schema)].copy()
+    for column, kind in schema.items():
+        if kind in _CASTS:
+            out[column] = out[column].astype(_CASTS[kind])
+    return out.reset_index(drop=True)

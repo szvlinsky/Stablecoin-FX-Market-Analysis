@@ -5,17 +5,17 @@ stages:
     deps:
     - path: src/fxstable/cli.py
       hash: md5
-      md5: 6ce420d12b09bf9177f06551bc3eeda7
-      size: 5342
+      md5: 4992a646aa7eb8fbd572751c868346f6
+      size: 5452
     - path: src/fxstable/config.py
       hash: md5
-      md5: c056cd035962865b55069b3debeef584
-      size: 3926
+      md5: 5547bce353962bd0dc076f3055df723b
+      size: 5435
     - path: src/fxstable/ingestion
       hash: md5
-      md5: c2015104007d471a1857f0c8de1a94da.dir
-      size: 115841
-      nfiles: 34
+      md5: fafac0064ff72c7fa851b4a17380f37c.dir
+      size: 122115
+      nfiles: 36
     params:
       params.yaml:
         bluelytics:
@@ -75,6 +75,8 @@ stages:
           - USDT
           - USDC
           - DAI
+        fear_greed:
+          url: https://api.alternative.me/fng/
         fred:
           base_url: https://api.stlouisfed.org/fred
           api_key_env: FRED_API_KEY
@@ -123,6 +125,7 @@ stages:
             JPY: USDJPY=X
         yahoo_market:
           series:
+            DXY: DX-Y.NYB
             BRENT: BZ=F
             GOLD: GC=F
             COPPER: HG=F
@@ -131,9 +134,9 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: f448fe2e089e3865de2350fad7c1d265.dir
-      size: 7596774
-      nfiles: 391
+      md5: b9b85c4fba9ced652b003e695eab679a.dir
+      size: 8272348
+      nfiles: 516
   preprocess:
     cmd: uv run python -m fxstable.preprocessing.pipeline
     deps:
@@ -173,3 +176,178 @@ stages:
       md5: 6366c1b0fd1ebf5b64b6a3fea64a39db.dir
       size: 4841595
       nfiles: 4
+  select:
+    cmd: uv run fxstable preprocess select
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: b9b85c4fba9ced652b003e695eab679a.dir
+      size: 8272348
+      nfiles: 516
+    - path: src/fxstable/catalog.py
+      hash: md5
+      md5: d35211f8315738e41713278bcc38b4c6
+      size: 4926
+    - path: src/fxstable/preprocessing
+      hash: md5
+      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
+      size: 111935
+      nfiles: 25
+    params:
+      params.yaml:
+        preprocess.currencies:
+        - TRY
+        - BRL
+        - ARS
+        - MXN
+        - COP
+        - PLN
+        - UAH
+        - ZAR
+        - NGN
+        - KRW
+        - IDR
+        - KZT
+        preprocess.selection:
+          stablecoin: USDT
+          min_history_days: 180
+          max_missing_share: 0.15
+          max_zero_volume_share: 0.1
+          min_median_volume: 20000
+          require_utc_open: false
+          manual: {}
+        sample:
+          start: '2020-01-01'
+          end: '2026-11-30'
+    outs:
+    - path: data/processed/series_candidates.parquet
+      hash: md5
+      md5: 4a54efd5f83a1a1022b45adeb50d827e
+      size: 13626
+    - path: data/processed/series_selection.parquet
+      hash: md5
+      md5: 318f8f8fb1c73913b4a875aae23d7690
+      size: 5563
+    - path: data/processed/series_stats.parquet
+      hash: md5
+      md5: 6267cc2a659073a725c41ccfcfb0c7c3
+      size: 11311
+    - path: reports/preprocessing/select.json
+      hash: md5
+      md5: 7855bab5146317195738b00359fe0996
+      size: 6288
+  standardize:
+    cmd: uv run fxstable preprocess standardize
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: b9b85c4fba9ced652b003e695eab679a.dir
+      size: 8272348
+      nfiles: 516
+    - path: src/fxstable/catalog.py
+      hash: md5
+      md5: d35211f8315738e41713278bcc38b4c6
+      size: 4926
+    - path: src/fxstable/preprocessing
+      hash: md5
+      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
+      size: 111935
+      nfiles: 25
+    params:
+      params.yaml:
+        preprocess.flags:
+          max_gap_days: 14
+          jump_log:
+            crypto: 0.15
+            fx: 0.05
+            market: 0.1
+        preprocess.max_age_days.ccxt: 3
+        sample:
+          start: '2020-01-01'
+          end: '2026-11-30'
+    outs:
+    - path: data/processed/crypto_daily.parquet
+      hash: md5
+      md5: ed2b1cb0b3729ff4786a3d0c210319f8
+      size: 3787339
+    - path: data/processed/fx_daily.parquet
+      hash: md5
+      md5: 5c8e571ed8de87f45d997a6914640195
+      size: 2082164
+    - path: data/processed/reference_daily.parquet
+      hash: md5
+      md5: 14bad6ea71f172d300935c90543040f2
+      size: 572128
+    - path: reports/preprocessing/standardize.json
+      hash: md5
+      md5: fcb8e7a7e16803bf582e027f38959169
+      size: 21583
+  panel:
+    cmd: uv run fxstable preprocess panel
+    deps:
+    - path: data/processed/crypto_daily.parquet
+      hash: md5
+      md5: ed2b1cb0b3729ff4786a3d0c210319f8
+      size: 3787339
+    - path: data/processed/fx_daily.parquet
+      hash: md5
+      md5: 5c8e571ed8de87f45d997a6914640195
+      size: 2082164
+    - path: data/processed/reference_daily.parquet
+      hash: md5
+      md5: 14bad6ea71f172d300935c90543040f2
+      size: 572128
+    - path: data/processed/series_selection.parquet
+      hash: md5
+      md5: 318f8f8fb1c73913b4a875aae23d7690
+      size: 5563
+    - path: src/fxstable/preprocessing
+      hash: md5
+      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
+      size: 111935
+      nfiles: 25
+    params:
+      params.yaml:
+        preprocess.aux:
+          usd_leg:
+            venue: bitfinex
+            symbol: USDT/USD
+          btc:
+            venue: binance
+            symbol: BTC/USDT
+          usdc_usdt:
+            venue: binance
+            symbol: USDC/USDT
+        preprocess.crypto_extra_lag_days: 0
+        preprocess.currencies:
+        - TRY
+        - BRL
+        - ARS
+        - MXN
+        - COP
+        - PLN
+        - UAH
+        - ZAR
+        - NGN
+        - KRW
+        - IDR
+        - KZT
+        preprocess.max_age_days:
+          ccxt: 3
+          yahoo_market: 7
+          fred: 14
+          defillama: 7
+          bluelytics: 14
+          fear_greed: 3
+        sample:
+          start: '2020-01-01'
+          end: '2026-11-30'
+    outs:
+    - path: data/processed/panel_daily.parquet
+      hash: md5
+      md5: 8f380ff1714d95c28fc813cb5f899830
+      size: 3156844
+    - path: reports/preprocessing/panel.json
+      hash: md5
+      md5: c9e173308a155abf298e2b9d6ab26aac
+      size: 7773
