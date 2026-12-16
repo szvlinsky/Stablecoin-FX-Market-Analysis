@@ -55,11 +55,15 @@ yahoo_fx:
 
 yahoo_market:
   series:
+    DXY: DX-Y.NYB # indeks dolara ICE (FRED ma tylko indeksy z opóźnieniem ok. 8 dni)
     BRENT: BZ=F # ropa Brent (eksporterzy: MXN, COP, BRL; importerzy: TRY, PLN)
     GOLD: GC=F # złoto (aktywo bezpieczne)
     COPPER: HG=F # miedź (globalny popyt przemysłowy)
     SOYBEAN: ZS=F # soja (BRL, ARS)
     COFFEE: KC=F # kawa (BRL, COP)
+
+fear_greed:
+  url: https://api.alternative.me/fng/ # Crypto Fear & Greed Index (dzienny, od 2018)
 
 bluelytics:
   url: https://api.bluelytics.com.ar/v2/evolution.json
@@ -81,16 +85,79 @@ fred:
     DTWEXEMEGS: {lag_days: 8} # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
     DCOILBRENTEU: {lag_days: 9} # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
 
+# Okno badania: wspólne dla silver i gold, zamrożone (nigdy z zegara systemowego)
+sample:
+  start: "2020-01-01"
+  end: "2026-11-30"
+
+# Dołączanie as-of, flagi bez poprawiania wartości, kontrakty tabel i niezmienniki.
 preprocess:
-  output_dir: data/processed
-  end_date: null                  # null = ostatni pełny dzień wczorajszy (UTC); lub "YYYY-MM-DD"
-  enforce_available_at_utc: true  # w dniu d dopuszczamy tylko rekordy z available_at_utc <= koniec dnia d (UTC)
-  drop_non_positive: true         # ceny, kursy i podaż > 0; wolumen >= 0
-  default_max_ffill_days: 0
-  max_ffill_days:
-    ccxt_ohlcv: 0                 # 24/7: domyślnie brak ffill (czyste NaN + flagi)
-    defillama: 1
-    yahoo_fx: 3                   # weekend + 1 dzień świąteczny
-    yahoo_market: 3
-    bluelytics: 3
-    fred: 5                       # serie dzienne/tygodniowe z opóźnieniem publikacji
+  currencies: [TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, NGN, KRW, IDR, KZT]
+  crypto_extra_lag_days: 0 # 1 = wariant ścisły (test wrażliwości na czas decyzji)
+  selection: # wybór giełdy głównej i dodatkowej (statystyki z okna sample)
+    stablecoin: USDT
+    min_history_days: 180
+    max_missing_share: 0.15
+    max_zero_volume_share: 0.10
+    min_median_volume: 20000 # mediana dziennego wolumenu (jednostki USDT, ok. USD)
+    require_utc_open: false # false: as-of obsługuje doby inne niż UTC (Bitso, Bithumb)
+    manual: {} # np. ZAR: {primary: {venue: binance, symbol: USDT/ZAR}}
+  flags:
+    max_gap_days: 14 # dłuższa luka dzieli serię na segmenty
+    jump_log: {crypto: 0.15, fx: 0.05, market: 0.10} # progi flagi skoku (|log-zwrot|)
+  aux: # serie pomocnicze dołączane do każdego panelu
+    usd_leg: {venue: bitfinex, symbol: USDT/USD}
+    btc: {venue: binance, symbol: BTC/USDT}
+    usdc_usdt: {venue: binance, symbol: USDC/USDT}
+  max_age_days: # wartości starsze niż limit (dni od dostępności) są zerowane; wiek zostaje
+    ccxt: 3 # też ocena delistingu serii
+    yahoo_market: 7
+    fred: 14
+    defillama: 7
+    bluelytics: 14
+    fear_greed: 3
+
+# features:
+#   horizons: [1, 5, 14, 21] # dni robocze (liczone w wierszach z obserwowanym kursem)
+#   scopes: # zakresy modeli; własny zakres = jeden wpis
+#     pooled: {currencies: [ARS, TRY, BRL, UAH, PLN, MXN, ZAR, IDR]}
+#     pooled_ex_ars: {currencies: [TRY, BRL, UAH, PLN, MXN, ZAR, IDR]}
+#     ars: {currencies: [ARS]}
+#   target_series: {ARS: parallel} # kurs równoległy (blue); pozostałe waluty: official (Yahoo)
+#   windows: [5, 21, 63] # lookback = max(okna), liczony automatycznie
+#   lags: [1, 2, 3, 5]
+#   stablecoin: USDT # do premii (USDC lokalnie dostępny za późno)
+#   groups: # zestawy cech jako grupy; model B = A + grupy stablecoinowe
+#     model_a: [base, risk, usd_macro, commodities, parallel]
+#     model_b: [model_a, premium, supply, peg, sentiment, weekend, cross_venue, range_vol]
+#   sample_rule: common # common = A i B na tych samych wierszach; all = analiza wrażliwości
+#
+# evaluation:
+#   initial_train_end: 2024-12-31
+#   periods: # prognozy walk-forward ciągle; metryki osobno dla okresów
+#     test: [2025-01-01, 2025-12-31]
+#     simulation: [2026-01-01, 2026-11-30]
+#   refit_every: 21 # dni roboczych
+#
+# model:
+#   seed: 42
+#   xgboost: # wartości startowe; gdy tuning.n_trials > 0, Optuna je zastępuje
+#     {n_estimators: 150, max_depth: 3, learning_rate: 0.05, subsample: 0.8,
+#      colsample_bytree: 0.8, min_child_weight: 20, reg_lambda: 5}
+#   ridge: {alpha: 1.0}
+#   tuning: # Optuna: strojenie raz, na danych do initial_train_end, z walidacją czasową
+#     n_trials: 50 # 0 = bez strojenia (używane xgboost powyżej)
+#     inner_folds: 3 # rozszerzające się foldy z embargo równym horyzontowi
+#     sampler: tpe # tpe | random
+#     search_space: # int/float; log: true = skala logarytmiczna
+#       n_estimators: {type: int, low: 100, high: 600}
+#       max_depth: {type: int, low: 2, high: 6}
+#       learning_rate: {type: float, low: 0.01, high: 0.2, log: true}
+#       subsample: {type: float, low: 0.6, high: 1.0}
+#       colsample_bytree: {type: float, low: 0.5, high: 1.0}
+#       min_child_weight: {type: int, low: 5, high: 100, log: true}
+#       reg_lambda: {type: float, low: 0.1, high: 50.0, log: true}
+#
+# mlflow: # eksploracja i porównywanie; źródłem wyników pracy jest DVC
+#   tracking_uri: sqlite:///mlflow.db
+#   experiment: thesis

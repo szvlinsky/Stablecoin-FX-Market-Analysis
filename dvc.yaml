@@ -1,30 +1,79 @@
 stages:
-  ingest:
+  ingest: # w wydaniu pracy zamrożony: dvc repro nie pobiera ponownie (odmroź: dvc unfreeze ingest)
     cmd: uv run fxstable ingest
+    frozen: false
     deps:
       - src/fxstable/cli.py
       - src/fxstable/config.py
       - src/fxstable/ingestion
-    params:
-      - ingest
-      - ccxt
-      - yahoo_fx
-      - yahoo_market
-      - bluelytics
-      - defillama
-      - fred
+    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed]
     outs:
       - data/raw:
           persist: true
 
-  preprocess:
-      cmd: uv run python -m fxstable.preprocessing.pipeline
-      deps:
-        - data/raw
-        - src/fxstable/config.py
-        - src/fxstable/preprocessing
-      params:
-        - ingest.history_start
-        - preprocess
-      outs:
-        - data/processed
+  select:
+    cmd: uv run fxstable preprocess select
+    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
+    params: [sample, preprocess.currencies, preprocess.selection]
+    outs:
+      - data/processed/series_stats.parquet
+      - data/processed/series_candidates.parquet
+      - data/processed/series_selection.parquet
+    metrics:
+      - reports/preprocessing/select.json: {cache: false}
+
+  standardize:
+    cmd: uv run fxstable preprocess standardize
+    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
+    params: [sample, preprocess.flags, preprocess.max_age_days.ccxt]
+    outs:
+      - data/processed/crypto_daily.parquet
+      - data/processed/fx_daily.parquet
+      - data/processed/reference_daily.parquet
+    metrics:
+      - reports/preprocessing/standardize.json: {cache: false}
+
+  panel:
+    cmd: uv run fxstable preprocess panel
+    deps:
+      - data/processed/crypto_daily.parquet
+      - data/processed/fx_daily.parquet
+      - data/processed/reference_daily.parquet
+      - data/processed/series_selection.parquet
+      - src/fxstable/preprocessing
+    params:
+      - sample
+      - preprocess.currencies
+      - preprocess.crypto_extra_lag_days
+      - preprocess.aux
+      - preprocess.max_age_days
+    outs:
+      - data/processed/panel_daily.parquet
+    metrics:
+      - reports/preprocessing/panel.json: {cache: false}
+
+  # features:
+  #   cmd: uv run fxstable features
+  #   deps: [data/processed/panel_daily.parquet, src/fxstable/features]
+  #   params: [sample, features.horizons, features.windows, features.lags,
+  #            features.stablecoin, features.groups, features.target_series]
+  #   outs: [data/features/dataset.parquet]
+  #
+  # train: # A i B uczone razem (wspólna próba)
+  #   matrix:
+  #     scope: [pooled, pooled_ex_ars, ars]
+  #     horizon: ${features.horizons}
+  #   cmd: uv run fxstable train --scope ${item.scope} --horizon ${item.horizon}
+  #   deps: [data/features/dataset.parquet, src/fxstable/modeling]
+  #   params: [sample, features.scopes, features.groups, features.sample_rule, evaluation, model]
+  #   outs:
+  #     - data/predictions/${item.scope}_h${item.horizon}.parquet
+  #     - reports/shap/${item.scope}_h${item.horizon}.csv
+  #   metrics:
+  #     - reports/train/${item.scope}_h${item.horizon}.json: {cache: false}
+  #
+  # evaluate:
+  #   cmd: uv run fxstable evaluate
+  #   deps: [data/predictions, src/fxstable/modeling/evaluate.py]
+  #   params: [evaluation.periods]
+  #   outs: [reports/evaluation]
