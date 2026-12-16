@@ -10,17 +10,33 @@ from typing import Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fxstable.preprocessing.settings import PreprocessConfig
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PARAMS_PATH = PROJECT_ROOT / "params.yaml"
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
 DEFAULT_CATALOG_DIR = PROJECT_ROOT / "data" / "catalog"
 DEFAULT_PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+DEFAULT_REPORTS_DIR = PROJECT_ROOT / "reports" / "preprocessing"
 
 
 class _Strict(BaseModel):
     """Niezmienne modele, które odrzucają nieznane klucze (literówki w YAML)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Sample(_Strict):
+    """Okno badania wspólne dla silver i gold; zamrożone (nigdy z zegara systemowego)."""
+
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.start > self.end:
+            raise ValueError("sample.start musi być nie późniejszy niż sample.end")
+        return self
 
 
 class IngestConfig(_Strict):
@@ -66,6 +82,10 @@ class DefiLlamaConfig(_Strict):
     symbols: list[str] = Field(min_length=1)
 
 
+class FearGreedConfig(_Strict):
+    url: str
+
+
 class FredSeriesConfig(_Strict):
     lag_days: int = Field(ge=0)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
 
@@ -76,16 +96,9 @@ class FredConfig(_Strict):
     series: dict[str, FredSeriesConfig] = Field(min_length=1)
 
 
-class PreprocessConfig(_Strict):
-    output_dir: Path = DEFAULT_PROCESSED_DIR
-    end_date: date | None = None
-    enforce_available_at_utc: bool = True
-    drop_non_positive: bool = True
-    default_max_ffill_days: int = Field(default=0, ge=0)
-    max_ffill_days: dict[str, int] = {}
-
-    def ffill_limit_for(self, dataset_name: str) -> int:
-        return self.max_ffill_days.get(dataset_name, self.default_max_ffill_days)
+# Sekcje warstwy gold (features, evaluation, model, mlflow) dojdą w kolejnym kroku;
+# ich szkic jest w params.yaml (zakomentowany).
+NON_INGEST_SECTIONS = {"sample", "preprocess"}
 
 
 class Settings(_Strict):
@@ -95,8 +108,29 @@ class Settings(_Strict):
     yahoo_market: YahooMarketConfig
     bluelytics: BluelyticsConfig
     defillama: DefiLlamaConfig
+    fear_greed: FearGreedConfig
     fred: FredConfig
-    preprocess: PreprocessConfig = PreprocessConfig()
+    sample: Sample
+    preprocess: PreprocessConfig
+
+    @model_validator(mode="after")
+    def _preprocess_matches_ingestion(self) -> Self:
+        """Spójność okna i silver z ingestią: silver nie może wymagać brakujących danych."""
+        if self.sample.start < self.ingest.history_start:
+            raise ValueError("sample.start jest przed ingest.history_start")
+        prep = self.preprocess
+        for currency in prep.currencies:
+            if self.yahoo_fx.tickers.get(currency) != f"USD{currency}=X":
+                raise ValueError(
+                    f"preprocess.currencies: {currency} wymaga yahoo_fx USD{currency}=X"
+                )
+            if currency not in self.ccxt.currencies:
+                raise ValueError(f"preprocess.currencies: {currency} nie ma w ccxt.currencies")
+        refs = (prep.aux.usd_leg, prep.aux.btc, prep.aux.usdc_usdt)
+        unknown = sorted({ref.venue for ref in refs} - set(self.ccxt.venues))
+        if unknown:
+            raise ValueError(f"preprocess.aux wskazuje giełdy spoza ccxt.venues: {unknown}")
+        return self
 
     def enabled_venues(self) -> dict[str, VenueConfig]:
         return {name: cfg for name, cfg in self.ccxt.venues.items() if cfg.enabled}
@@ -110,8 +144,13 @@ class Settings(_Strict):
         return names
 
     def fingerprint(self) -> str:
-        """Skrót konfiguracji: ten sam skrót = ta sama konfiguracja pobierania."""
-        canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True)
+        """Skrót konfiguracji pobierania: ten sam skrót = ta sama konfiguracja ingestii.
+
+        Sekcje warstw przetwarzania (sample, preprocess) nie wchodzą do skrótu.
+        """
+        canonical = json.dumps(
+            self.model_dump(mode="json", exclude=NON_INGEST_SECTIONS), sort_keys=True
+        )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 

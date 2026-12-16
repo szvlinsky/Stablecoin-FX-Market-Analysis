@@ -6,6 +6,7 @@ Zawsze liczony z raw (nigdy ręcznie). Dla każdego rekordu bierzemy najnowszą 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,13 +31,19 @@ def has_data(raw_dir: Path, dataset: Dataset) -> bool:
     return any((raw_dir / dataset.name).glob("**/*.parquet"))
 
 
-def _latest_sql(raw_dir: Path, dataset: Dataset) -> str:
+def latest_sql(raw_dir: Path, dataset: Dataset, asof: datetime | None = None) -> str:
     """Najnowsza wersja każdego rekordu. Partycje w nazwach katalogów są pomijane
-    (hive_partitioning=false): wartości kolumn partycji są też w samych plikach."""
+    (hive_partitioning=false): wartości kolumn partycji są też w samych plikach.
+
+    asof (opcjonalnie) odcina wersje pobrane później: stan raw widziany w tamtej chwili.
+    """
     key = ", ".join(dataset.key)
     options = "union_by_name=true, hive_partitioning=false"
+    where = ""
+    if asof is not None:
+        where = f"WHERE fetched_at_utc <= TIMESTAMPTZ '{asof.astimezone(UTC).isoformat()}' "
     return (
-        f"SELECT * FROM read_parquet('{_glob(raw_dir, dataset)}', {options}) "
+        f"SELECT * FROM read_parquet('{_glob(raw_dir, dataset)}', {options}) {where}"
         f"QUALIFY row_number() OVER (PARTITION BY {key} ORDER BY fetched_at_utc DESC) = 1"
     )
 
@@ -54,9 +61,9 @@ def ccxt_catalog(con: duckdb.DuckDBPyConnection, raw_dir: Path) -> Table:
         "WHERE false"
     )
     if has_data(raw_dir, CCXT_MARKETS):
-        active_sql = f"SELECT venue, symbol, active FROM ({_latest_sql(raw_dir, CCXT_MARKETS)})"
+        active_sql = f"SELECT venue, symbol, active FROM ({latest_sql(raw_dir, CCXT_MARKETS)})"
     sql = f"""
-    WITH candles AS ({_latest_sql(raw_dir, CCXT_OHLCV)}),
+    WITH candles AS ({latest_sql(raw_dir, CCXT_OHLCV)}),
     ordered AS (
       SELECT venue, symbol, CAST(open_time_utc AS DATE) AS d, volume,
              lag(CAST(open_time_utc AS DATE)) OVER w AS prev_d,
@@ -84,7 +91,7 @@ def series_catalog(con: duckdb.DuckDBPyConnection, raw_dir: Path, dataset: Datas
     """Jeden wiersz na serię zbioru: zakres, liczba obserwacji i najdłuższa przerwa (dni)."""
     group = ", ".join(c for c in dataset.key if c != dataset.time_col)
     sql = f"""
-    WITH latest AS ({_latest_sql(raw_dir, dataset)}),
+    WITH latest AS ({latest_sql(raw_dir, dataset)}),
     ordered AS (
       SELECT {group}, CAST({dataset.time_col} AS DATE) AS d,
              lag(CAST({dataset.time_col} AS DATE)) OVER (
