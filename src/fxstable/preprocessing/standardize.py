@@ -1,0 +1,153 @@
+"""Standaryzacja: czas w UTC, stopy zwrotu i flagi jakości (bez poprawek cen i imputacji)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date
+from typing import TYPE_CHECKING, Final
+
+import numpy as np
+import pandas as pd
+
+from fxstable.preprocessing.schemas import conform, empty
+from fxstable.preprocessing.venues import HISTORY_CAP_DAYS, UNVERIFIED_VOLUME_VENUES
+
+if TYPE_CHECKING:
+    from fxstable.preprocessing.settings import FlagsConfig
+
+NS_UTC: Final = "datetime64[ns, UTC]"
+CAP_SLACK_DAYS = 10  # tolerancja przy ocenie, że długość serii wynika z limitu giełdy
+
+
+def _log_return(close: pd.Series, keys: list[pd.Series]) -> pd.Series:
+    positive = close.where(close > 0)
+    return pd.Series(
+        np.log(positive / positive.groupby(keys, sort=False).shift(1)), index=close.index
+    )
+
+
+def standardize_crypto(
+    candles: pd.DataFrame,
+    markets: pd.DataFrame,
+    flags: FlagsConfig,
+    *,
+    last_day: date,
+    stale_days: int,
+) -> pd.DataFrame:
+    """Świece dzienne z segmentami ciągłości i flagami (delisting: ostatnia świeca starsza niż
+    stale_days względem last_day).
+
+    Stopa zwrotu liczona tylko między kolejnymi dniami (przy luce NaN). Flagi: zero_volume,
+    price_jump, utc_aligned (otwarcie o 00:00 UTC), delisted, history_capped,
+    volume_units_verified. Ceny i wolumeny nie są zmieniane.
+    """
+    df = candles.sort_values(["venue", "symbol", "open_time_utc"]).reset_index(drop=True)
+    keys = [df["venue"], df["symbol"]]
+    group = df.groupby(["venue", "symbol"], sort=False)
+
+    df["date"] = df["open_time_utc"].dt.floor("D")
+    df["gap_days"] = group["date"].diff().dt.days
+    new_segment = (df["gap_days"] > flags.max_gap_days).astype(int)
+    df["segment_id"] = new_segment.groupby(keys, sort=False).cumsum()
+    df["ret_log"] = _log_return(df["close"], keys).where(df["gap_days"] == 1)
+    df["zero_volume"] = df["volume"] == 0
+    df["price_jump"] = df["ret_log"].abs() > flags.jump_log.crypto
+
+    open_hour = (df["open_time_utc"] - df["date"]).dt.total_seconds() / 3600
+    df["utc_aligned"] = open_hour.groupby(keys, sort=False).transform("max") == 0
+
+    span = (group["date"].transform("max") - group["date"].transform("min")).dt.days + 1
+    cap = df["venue"].map(HISTORY_CAP_DAYS)
+    df["history_capped"] = cap.notna() & (span <= cap + CAP_SLACK_DAYS)
+    df["volume_units_verified"] = ~df["venue"].isin(UNVERIFIED_VOLUME_VENUES)
+
+    if markets.empty:
+        inactive = pd.Series(False, index=df.index)
+    else:
+        active = markets[["venue", "symbol", "active"]].drop_duplicates(["venue", "symbol"])
+        merged = df[["venue", "symbol"]].merge(active, on=["venue", "symbol"], how="left")
+        inactive = merged["active"].eq(False).set_axis(df.index)
+    cutoff = pd.Timestamp(last_day, tz="UTC") - pd.Timedelta(days=stale_days)
+    ended = group["date"].transform("max") < cutoff
+    df["delisted"] = inactive | ended
+    return conform(df, "crypto_daily")
+
+
+def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
+    """Dzienne kursy FX z momentem obserwacji i flagami.
+
+    snapshot_utc to północ czasu londyńskiego daty `date` w UTC (z uwzględnieniem czasu
+    letniego): wartość dzienna Yahoo odpowiada cenie z początku doby londyńskiej (test
+    korelacji zwrotów dziennych z godzinowymi, 00:00 do 01:00).
+    """
+    df = fx.sort_values(["pair", "date"]).drop_duplicates(["pair", "date"], keep="last")
+    df = df.reset_index(drop=True)
+    df["date"] = pd.to_datetime(df["date"]).dt.normalize()
+    keys = [df["pair"]]
+    df["gap_days"] = df.groupby("pair", sort=False)["date"].diff().dt.days
+    df["ret_log"] = _log_return(df["close"], keys)
+    df["nonpositive"] = ~(df["close"] > 0)
+    df["stale_quote"] = df["ret_log"] == 0
+    df["jump"] = df["ret_log"].abs() > flags.jump_log.fx
+    snapshot = df["date"].dt.tz_localize("Europe/London").dt.tz_convert("UTC")
+    df["snapshot_utc"] = snapshot.astype(NS_UTC)
+    df["available_at_utc"] = df["available_at_utc"].astype(NS_UTC)
+    return conform(df, "fx_daily")
+
+
+def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig) -> pd.DataFrame:
+    """Dane referencyjne w jednej tabeli długiej: name, source, date, value, available_at_utc.
+
+    Źródła: yahoo_market (close), fred (value), defillama (circulating_usd), bluelytics
+    (średnia kupna i sprzedaży), fear_greed (value). Flagi: nonpositive oraz jump (tylko
+    kontrakty terminowe).
+    """
+    parts: list[pd.DataFrame] = []
+
+    def add(
+        source: str, series: pd.Series, date: pd.Series, value: pd.Series, avail: pd.Series
+    ) -> None:
+        parts.append(
+            pd.DataFrame(
+                {
+                    "source": source,
+                    "series": series.astype(str),
+                    "date": pd.to_datetime(date).dt.normalize(),
+                    "value": value.astype(float),
+                    "available_at_utc": avail.astype(NS_UTC),
+                }
+            )
+        )
+
+    market = frames.get("yahoo_market")
+    if market is not None and not market.empty:
+        add("yahoo_market", market["series"], market["date"], market["close"],
+            market["available_at_utc"])  # fmt: skip
+    fred = frames.get("fred")
+    if fred is not None and not fred.empty:
+        add("fred", fred["series_id"], fred["date"], fred["value"], fred["available_at_utc"])
+    llama = frames.get("defillama_stablecoins")
+    if llama is not None and not llama.empty:
+        add("defillama", llama["series"], llama["date"], llama["circulating_usd"],
+            llama["available_at_utc"])  # fmt: skip
+    blue = frames.get("bluelytics")
+    if blue is not None and not blue.empty:
+        mid = (blue["value_buy"] + blue["value_sell"]) / 2
+        add("bluelytics", blue["rate_type"], blue["date"], mid, blue["available_at_utc"])
+    sentiment = frames.get("fear_greed")
+    if sentiment is not None and not sentiment.empty:
+        add("fear_greed", pd.Series("index", index=sentiment.index), sentiment["date"],
+            sentiment["value"], sentiment["available_at_utc"])  # fmt: skip
+    if not parts:
+        return empty("reference_daily")
+
+    ref = pd.concat(parts, ignore_index=True)
+    ref["name"] = ref["source"] + "_" + ref["series"].str.lower()
+    ref = ref.sort_values(["name", "date"]).drop_duplicates(["name", "date"], keep="last")
+    ref = ref.reset_index(drop=True)
+    keys = [ref["name"]]
+    ref["gap_days"] = ref.groupby("name", sort=False)["date"].diff().dt.days
+    ref["nonpositive"] = ~(ref["value"] > 0)
+    ret = _log_return(ref["value"], keys)
+    ref["jump"] = (ref["source"] == "yahoo_market") & (ret.abs() > flags.jump_log.market)
+    return conform(ref, "reference_daily")
