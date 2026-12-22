@@ -12,6 +12,5 @@ scripts/
 !data/*.dvc
 mlruns/
 *.db
-notebooks/
-docs/
-reports/
+reports/*
+notebooks/*
