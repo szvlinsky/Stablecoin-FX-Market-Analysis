@@ -36,6 +36,13 @@ BASE: dict[str, Any] = {
         "dataflow": "BIS/WS_CBPOL/1.0",
         "areas": ["US", "TR"],
     },
+    "argentina": {
+        "base_url": "https://example.test/ar",
+        "series": {
+            "deposit_30d": {"path": "tasas/depositos", "lag_days": 4},
+            "mep": {"path": "dolares/bolsa", "lag_days": 1},
+        },
+    },
     "sample": {"start": "2026-01-05", "end": "2026-01-30"},
     "split": {"initial_train_end": "2026-01-14", "oos_start": "2026-01-20"},
     "currency_rules": {
@@ -171,7 +178,7 @@ def make_panel() -> Callable[..., pd.DataFrame]:
                     "yahoo_market_emb": walk(90.0, 0.004),
                     "bis_us": 4.33,
                     "bis_tr": 45.0 + walk(1.0, 0.002),
-                    "bis_ar": 30.0,
+                    "argentina_deposit_30d": 30.0,
                     "fear_greed_index": 50 + 10 * pd.Series(rng.normal(size=n)),
                 }
             )

@@ -11,6 +11,7 @@ import ccxt
 from fxstable.config import Settings
 from fxstable.ingestion.http import get_json, get_text
 from fxstable.ingestion.sources import (
+    argentina,
     bis,
     bluelytics,
     ccxt_ohlcv,
@@ -31,6 +32,7 @@ SOURCE_NAMES = (
     "fred",
     "fear_greed",
     "bis",
+    "argentina",
 )
 
 
@@ -66,6 +68,8 @@ def collect_plans(
             result = fear_greed.plan(settings, now=now, fetch_json=get_json)
         elif name == "bis":
             result = bis.plan(settings, now=now, fetch_text=get_text)
+        elif name == "argentina":
+            result = argentina.plan(settings, now=now, fetch_json=get_json)
         else:
             api_key = os.environ.get(settings.fred.api_key_env)
             result = fred.plan(settings, now=now, fetch_json=get_json, api_key=api_key)

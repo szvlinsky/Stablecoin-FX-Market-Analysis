@@ -26,8 +26,12 @@ if TYPE_CHECKING:
     from fxstable.config import Settings
 
 DAY_MS = 86_400_000
+HOUR_MS = 3_600_000
 SKIP_MS = 30 * DAY_MS  # krok przy pustej stronie (mniejszy niż okno zwracane przez giełdę)
+SKIP_HOURLY_MS = 7 * DAY_MS  # strona godzinowa bywa krótka (Bithumb: 200 świec, ok. 8 dni)
 TIMEFRAME = "1d"
+HOURLY = "1h"
+STEP_MS = {TIMEFRAME: DAY_MS, HOURLY: HOUR_MS}
 
 
 class OhlcvExchange(Protocol):
@@ -127,8 +131,9 @@ def fetch_daily_history(
     start_ms: int,
     end_ms: int,
     skip_ms: int = SKIP_MS,
+    step_ms: int = DAY_MS,
 ) -> list[list[float]]:
-    """Pobiera świece dzienne stronami z przedziału [start_ms, end_ms).
+    """Pobiera świece (odstęp step_ms, domyślnie doba) stronami z przedziału [start_ms, end_ms).
 
     Część giełd oddaje tylko okno od `since` i dla `since` sprzed debiutu pary zwraca pustą
     listę, więc przy pustej stronie przeskakujemy o skip_ms zamiast kończyć. Duplikaty
@@ -145,7 +150,7 @@ def fetch_daily_history(
             ts = int(row[0])
             if start_ms <= ts < end_ms:
                 by_ts[ts] = list(row)
-        next_since = max(int(r[0]) for r in page) + DAY_MS
+        next_since = max(int(r[0]) for r in page) + step_ms
         if next_since <= since:
             break
         since = next_since
@@ -153,7 +158,10 @@ def fetch_daily_history(
 
 
 def candles_to_rows(
-    venue: str, market: MarketInfo, candles: Sequence[Sequence[float]]
+    venue: str,
+    market: MarketInfo,
+    candles: Sequence[Sequence[float]],
+    timeframe: str = TIMEFRAME,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for c in candles:
@@ -166,14 +174,14 @@ def candles_to_rows(
                 "symbol": market.symbol,
                 "base": market.base,
                 "quote": market.quote,
-                "timeframe": TIMEFRAME,
+                "timeframe": timeframe,
                 "open_time_utc": opened,
                 "open": _float(c[1]),
                 "high": _float(c[2]),
                 "low": _float(c[3]),
                 "close": _float(c[4]),
                 "volume": _float(c[5]),
-                "available_at_utc": opened + timedelta(days=1),
+                "available_at_utc": opened + timedelta(milliseconds=STEP_MS[timeframe]),
             }
         )
     return rows
@@ -189,22 +197,30 @@ def _ohlcv_job(
     page_limit: int | None,
     retry_on: tuple[type[BaseException], ...],
     sleep: Callable[[float], None],
+    timeframe: str = TIMEFRAME,
 ) -> Job:
     def fetch_page(since_ms: int) -> Sequence[Sequence[float]]:
         return with_retry(
-            lambda: exchange.fetch_ohlcv(market.symbol, TIMEFRAME, since_ms, page_limit),
+            lambda: exchange.fetch_ohlcv(market.symbol, timeframe, since_ms, page_limit),
             retry_on=retry_on,
             sleep=sleep,
         )
 
     def fetch(since: datetime | None) -> FetchOutput:
         start = since or history_start
-        candles = fetch_daily_history(fetch_page, to_ms(start), to_ms(day_start(now.date())))
-        kept, dropped = keep_available(candles_to_rows(venue, market, candles), now)
+        candles = fetch_daily_history(
+            fetch_page,
+            to_ms(start),
+            to_ms(day_start(now.date())),
+            skip_ms=SKIP_MS if timeframe == TIMEFRAME else SKIP_HOURLY_MS,
+            step_ms=STEP_MS[timeframe],
+        )
+        kept, dropped = keep_available(candles_to_rows(venue, market, candles, timeframe), now)
         return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
 
-    partition = {"timeframe": TIMEFRAME, "venue": venue, "symbol": market.symbol}
-    return Job("ccxt", venue, f"{venue} {market.symbol}", CCXT_OHLCV, partition, fetch)
+    partition = {"timeframe": timeframe, "venue": venue, "symbol": market.symbol}
+    label = f"{venue} {market.symbol}" + ("" if timeframe == TIMEFRAME else f" {timeframe}")
+    return Job("ccxt", venue, label, CCXT_OHLCV, partition, fetch)
 
 
 def _markets_job(venue: str, pairs: Sequence[MarketInfo]) -> Job:
@@ -272,7 +288,9 @@ def plan(
                 page_limit=venue_cfg.page_limit,
                 retry_on=retry_on,
                 sleep=sleep,
+                timeframe=timeframe,
             )
+            for timeframe in ((TIMEFRAME, HOURLY) if venue_cfg.hourly else (TIMEFRAME,))
             for pair in pairs
         )
     return PlanResult(jobs, errors)

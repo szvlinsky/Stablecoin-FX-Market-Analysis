@@ -21,6 +21,10 @@ POLICY_AREA: dict[str, str] = {
     "UAH": "UA", "KRW": "KR", "IDR": "ID", "KZT": "KZ", "ZAR": "ZA", "NGN": "NG",
 }  # fmt: skip
 
+# waluta -> kolumna panelu ze stopą lokalną, gdy seria BIS się nie nadaje: BIS skończył serię AR
+# 2025-07-10, więc dla ARS w całej próbie używamy stopy depozytów 30-dniowych
+LOCAL_RATE: dict[str, str] = {"ARS": "argentina_deposit_30d"}
+
 NAN = np.nan
 
 
@@ -127,10 +131,11 @@ def global_risk(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
 
 @feature_group("carry", requires=("bis_us",))
 def carry(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
-    """Carry: stopa polityki banku centralnego waluty minus stopa USA (BIS), poziom i zmiana."""
+    """Carry: stopa lokalna (BIS; ARS: depozyty 30 dni) minus stopa USA, poziom i zmiana."""
     currency = str(p["currency"].iloc[0]) if len(p) else ""
     area = POLICY_AREA.get(currency)
-    local = _col(p, f"bis_{area.lower()}") if area else pd.Series(NAN, index=p.index)
+    column = LOCAL_RATE.get(currency) or (f"bis_{area.lower()}" if area else "")
+    local = _col(p, column)
     diff = local - p["bis_us"]
     return _frame("carry", {"diff": diff, "diff_chg_medium": diff.diff(cfg.windows.medium)})
 
@@ -152,9 +157,11 @@ def parallel(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
 
 @feature_group("premium", requires=("cr_lc_close", "cr_usd_close", "fx"))
 def premium(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
-    """Premia stablecoina: ln(cena lokalna / (kurs * cena USD)), odchylenie i zmiany."""
+    """Premia stablecoina: ln(cena lokalna / (kurs celu * cena USD)), odchylenie i zmiany."""
+    # lvl = kurs, który prognozujemy: dla ARS równoległy (blue), dla reszty Yahoo. Względem kursu
+    # oficjalnego premia ARS powtarzałaby lukę z grupy `parallel`, którą zna już model A.
     w = cfg.windows
-    prem = safe_log(p["cr_lc_close"] / (p["fx"] * p["cr_usd_close"]))
+    prem = safe_log(p["cr_lc_close"] / (p["lvl"] * p["cr_usd_close"]))
     return _frame(
         "prem",
         {
@@ -184,7 +191,7 @@ def supply(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
 def premium_cons(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
     """Premia konsensusowa (mediana cen z giełd) i rozproszenie cen między giełdami."""
     w = cfg.windows
-    prem = safe_log(p["cr_cons_close"] / (p["fx"] * p["cr_usd_close"]))
+    prem = safe_log(p["cr_cons_close"] / (p["lvl"] * p["cr_usd_close"]))
     disp = _col(p, "cr_cons_disp")
     return _frame(
         "pcons",

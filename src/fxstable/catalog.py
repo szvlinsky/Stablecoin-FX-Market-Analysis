@@ -68,7 +68,7 @@ def ccxt_catalog(con: duckdb.DuckDBPyConnection, raw_dir: Path) -> Table:
       SELECT venue, symbol, CAST(open_time_utc AS DATE) AS d, volume,
              lag(CAST(open_time_utc AS DATE)) OVER w AS prev_d,
              row_number() OVER (PARTITION BY venue, symbol ORDER BY open_time_utc DESC) AS rn
-      FROM candles
+      FROM candles WHERE timeframe = '1d'
       WINDOW w AS (PARTITION BY venue, symbol ORDER BY open_time_utc)
     ),
     stats AS (

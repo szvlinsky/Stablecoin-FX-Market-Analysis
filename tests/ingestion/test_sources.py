@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from fxstable.config import Settings
-from fxstable.ingestion.sources import bis, bluelytics, defillama, fred, yahoo_fx
+from fxstable.ingestion.sources import argentina, bis, bluelytics, defillama, fred, yahoo_fx
 
 NOW = datetime(2026, 1, 12, 15, 0, tzinfo=UTC)
 
@@ -256,3 +256,39 @@ def test_bis_job_per_area_drops_unavailable_and_passes_period(
     assert job.partition == {"area": "TR"}
     assert calls[0][0].endswith("/data/dataflow/BIS/WS_CBPOL/1.0/D.TR")
     assert calls[0][1] == {"format": "csv", "startPeriod": "2026-01-01"}
+
+
+# --- ArgentinaDatos -----------------------------------------------------------------------
+
+
+def test_argentina_rate_is_in_percent_and_quote_is_the_mid_price(
+    make_settings: Callable[..., Settings],
+) -> None:
+    fetch = FakeJson(
+        {
+            "tasas/depositos": [
+                {"fecha": "2025-12-31", "valor": 0.30},  # przed history_start
+                {"fecha": "2026-01-05", "valor": 0.25},
+                {"fecha": "2026-01-09", "valor": 0.26},  # publikacja 13.01: jeszcze nieznana
+            ],
+            "dolares/bolsa": [{"fecha": "2026-01-05", "compra": 1000, "venta": 1010}],
+        }
+    )
+    jobs = {j.label: j for j in argentina.plan(make_settings(), now=NOW, fetch_json=fetch).jobs}
+    rate = jobs["deposit_30d"].fetch(None)
+    assert [(r["date"], r["value"]) for r in rate.rows] == [(date(2026, 1, 5), 25.0)]
+    assert rate.rows[0]["available_at_utc"] == datetime(2026, 1, 9, tzinfo=UTC)
+    assert rate.notes == {"dropped_unavailable": 1}
+    assert jobs["mep"].fetch(None).rows[0]["value"] == 1005.0
+
+
+def test_argentina_rejects_unexpected_format() -> None:
+    with pytest.raises(ValueError, match="niepustej listy"):
+        argentina.parse_series("mep", {"error": "x"}, 1)
+    with pytest.raises(ValueError, match="format rekordu"):
+        argentina.parse_series("mep", [{"fecha": "2026-01-05", "compra": None, "venta": 1}], 1)
+
+
+def test_bis_skips_weekend_nan_observations() -> None:
+    text = "REF_AREA,TIME_PERIOD,OBS_VALUE\nTR,2026-01-09,38\nTR,2026-01-10,NaN\n"
+    assert [r["date"] for r in bis.parse_csv(text)] == [date(2026, 1, 9)]

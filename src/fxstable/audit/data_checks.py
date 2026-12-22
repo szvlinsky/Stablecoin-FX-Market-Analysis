@@ -185,6 +185,28 @@ def check_prospective_untouched(
     return Check("dane prospektywne nietknięte", leaked == 0, f"wiersze od {start}: {leaked}")
 
 
+def check_snapshot_alignment(processed: Path, settings: Settings) -> Check:
+    """Każda seria krypto użyta w cechach musi mieć dobę UTC, czyli cenę z chwili kursu FX.
+
+    Kontrole obcięcia łapią przyszłość, ale nie cenę nieaktualną o kilkanaście godzin.
+    """
+    names = ("series_selection", "series_candidates")
+    selection, candidates = (pd.read_parquet(processed / f"{n}.parquet") for n in names)
+    columns = ["venue", "symbol", "utc_aligned"]
+    crypto = pd.read_parquet(processed / "crypto_daily.parquet", columns=columns)
+    aligned = crypto.groupby(["venue", "symbol"])["utc_aligned"].all()
+    bad: set[str] = set()
+    for cur in settings.features.currencies:
+        chosen = selection[selection["currency"] == cur]
+        picks = [(str(v), str(s)) for v, s in zip(chosen["venue"], chosen["symbol"], strict=True)]
+        stablecoin = settings.preprocess.selection.stablecoin
+        for venue, symbol in consensus_series(candidates, picks, cur, stablecoin):
+            if not bool(aligned.get((venue, symbol), True)):
+                bad.add(f"{venue} {symbol}")
+    detail = str(sorted(bad) or "ok")
+    return Check("silver: cena krypto z tej samej chwili co kurs", not bad, detail)
+
+
 def check_panel_fx(panel: pd.DataFrame, fx_daily: pd.DataFrame) -> Check:
     good = fx_daily[~fx_daily["bad_tick"]].assign(currency=lambda d: d["pair"].str[3:])
     merged = panel.merge(good[["currency", "date", "close"]], on=["currency", "date"], how="left")
@@ -242,6 +264,7 @@ def run_data_checks(
         lambda: check_gold_matches_panel(data, panel, settings),
         lambda: check_prospective_untouched(data, panel, settings),
         lambda: check_panel_fx(panel, pd.read_parquet(processed / "fx_daily.parquet")),
+        lambda: check_snapshot_alignment(processed, settings),
         lambda: check_feature_truncation(panel, settings, cuts),
         lambda: check_panel_asof(settings, processed, cuts),
     ]

@@ -61,6 +61,16 @@ def test_premium_is_the_log_gap_between_local_and_official_dollar_price(
     assert out["prem_dev"].iloc[4:].notna().all()  # okno medium = 5
 
 
+def test_ars_premium_is_measured_against_the_forecast_parallel_rate(
+    make_panel: Callable[..., pd.DataFrame], config: FeaturesConfig
+) -> None:
+    p = one_currency(make_panel()).assign(lvl=lambda d: d["bluelytics_blue"])
+    for group, price in (("premium", "cr_lc_close"), ("premium_cons", "cr_cons_close")):
+        out = registered()[group].fn(p, config)
+        expected = np.log(p[price] / (p["bluelytics_blue"] * p["cr_usd_close"]))
+        np.testing.assert_allclose(out.filter(like="_level").iloc[:, 0], expected)
+
+
 def test_parallel_gap_exists_only_for_currencies_with_a_parallel_rate(
     make_panel: Callable[..., pd.DataFrame], config: FeaturesConfig
 ) -> None:
@@ -98,7 +108,7 @@ def test_carry_is_local_policy_rate_minus_us_rate_for_the_own_currency(
     panel = make_panel()
     fn = registered()["carry"].fn
     ars = fn(one_currency(panel, "ARS"), config)
-    assert (ars["carry_diff"] == 30.0 - 4.33).all()  # ARS używa bis_ar, nie bis_tr
+    assert (ars["carry_diff"] == 30.0 - 4.33).all()  # ARS: stopa depozytowa
     try_ = one_currency(panel, "TRY")
     try_out = fn(try_, config)
     pd.testing.assert_series_equal(

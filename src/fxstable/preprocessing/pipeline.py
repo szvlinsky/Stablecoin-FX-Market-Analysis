@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from fxstable.config import Settings
+from fxstable.preprocessing.candles import utc_daily
 from fxstable.preprocessing.panel import age_limit, build_currency_panel
 from fxstable.preprocessing.rawview import has_dataset, read_latest
 from fxstable.preprocessing.schemas import conform
@@ -40,6 +41,7 @@ REFERENCE_DATASETS = (
     "bluelytics",
     "fear_greed",
     "bis_policy_rates",
+    "argentina_rates",
 )
 
 
@@ -91,7 +93,7 @@ def _until(frame: pd.DataFrame, column: str, last_day: date) -> pd.DataFrame:
 def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
     """Statystyki serii (tylko okno próby), ocena kandydatów i wybór giełdy głównej i dodatkowej."""
     cfg, sample = settings.preprocess, settings.sample
-    candles = read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof)
+    candles = utc_daily(read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof))
     if candles.empty:
         raise PreprocessingError("brak zbioru ccxt_ohlcv w raw: najpierw fxstable ingest")
     markets = read_latest(paths.raw_dir, "ccxt_markets", paths.asof)
@@ -126,7 +128,8 @@ def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
 def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
     """Czyszczenie i flagi: crypto_daily, fx_daily, reference_daily (bez poprawek wartości)."""
     cfg, last = settings.preprocess, settings.sample.end
-    candles = _until(read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof), "open_time_utc", last)
+    candles = utc_daily(read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof))
+    candles = _until(candles, "open_time_utc", last)
     fx_raw = _until(read_latest(paths.raw_dir, "yahoo_fx", paths.asof), "date", last)
     if candles.empty or fx_raw.empty:
         raise PreprocessingError("brak ccxt_ohlcv lub yahoo_fx w raw (do końca próby)")

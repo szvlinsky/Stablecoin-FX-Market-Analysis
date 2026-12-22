@@ -12,7 +12,7 @@ ccxt:
 
   venues:
     binance: {page_limit: 1000}
-    bitso: {}
+    bitso: {hourly: true, page_limit: 1000} # doba od 06:00 UTC: silver składa dobę UTC z godzin
     btcturk: {}
     whitebit: {}
     okx: {}
@@ -23,7 +23,7 @@ ccxt:
     kraken: {}
     indodax: {}
     upbit: {}
-    bithumb: {}
+    bithumb: {hourly: true} # doba od 15:00 UTC
     bybit: {}
     bitget: {}
   # Pary spoza wzorca stablecoin/fiat (kontrole z pracy MFW: BTC i relacja USDC/USDT)
@@ -84,6 +84,15 @@ bis:
   base_url: https://stats.bis.org/api/v2
   dataflow: BIS/WS_CBPOL/1.0
   areas: [US, TR, BR, AR, MX, CO, PL, KR, ID]  # BIS nie publikuje UA ani KZ (404)
+
+argentina:
+  # ArgentinaDatos (bez klucza). BIS skończył serię stopy AR 2025-07-10, więc carry ARS używa stopy
+  # depozytów 30-dniowych w całej próbie. MEP i CCL: alternatywne cele dla ARS (są tylko w silver).
+  base_url: https://api.argentinadatos.com/v1
+  series:
+    deposit_30d: {path: finanzas/tasas/depositos30Dias, lag_days: 4} # publikacja po ok. 2 dniach rob.
+    mep: {path: cotizaciones/dolares/bolsa, lag_days: 1}
+    ccl: {path: cotizaciones/dolares/contadoconliqui, lag_days: 1}
 
 fred:
   base_url: https://api.stlouisfed.org/fred
@@ -148,6 +157,9 @@ preprocess:
       PLN: #   miałby 3 wiersze z premią; WhiteBit i Bybit są aktywne (decyzja badawcza)
         primary: {venue: whitebit, symbol: USDT/PLN}
         secondary: {venue: bybit, symbol: USDT/PLN}
+      COP: # Bitso ma historię od 2023-01 (Binance od 2024-06) i mniejszy szum premii
+        primary: {venue: bitso, symbol: USDT/COP}
+        secondary: {venue: binance, symbol: USDT/COP}
   flags:
     max_gap_days: 14 # dłuższa luka dzieli serię na segmenty
     jump_log: {crypto: 0.15, fx: 0.05, market: 0.10} # progi flagi skoku (|log-zwrot|)
@@ -164,7 +176,8 @@ preprocess:
     defillama: 7
     bluelytics: 14
     fear_greed: 3
-    bis: 400 # stopa zmienia się rzadko; limit chroni tylko przed zerwaną serią
+    bis: 14 # seria jest dzienna (najdłuższa przerwa 11 dni); starsza wartość = seria zerwana
+    argentina: 14 # opóźnienie publikacji 4 dni plus święta
 
 # ======================================================================================
 # Gold (fxstable features): cechy i cele z panelu as-of. Niczego nie skaluje ani nie przycina:
@@ -177,7 +190,8 @@ features:
   scopes: # zakresy modeli; gold liczy cechy dla sumy walut
     # pooled (potwierdzający): waluty z audited_currencies spełniające currency_rules, bez ARS
     # (osobny cel i reżim). Poza nim: UAH i KZT (pora notowań Yahoo nieustalona, wchodzą do
-    # pooled_wide), IDR (szum notowań), KRW i COP (za krótka historia krypto). Silver zachowuje
+    # pooled_wide), IDR (szum notowań), KRW (za krótka historia krypto), COP (jak UAH i KZT,
+    # ale tylko w extended). Silver zachowuje
     # wszystkie waluty; NGN (seria główna zakończona 2024-03-07) i ZAR nie wchodzą do żadnego zakresu.
     pooled: {currencies: [TRY, BRL, MXN, PLN]}
     pooled_wide: {currencies: [TRY, BRL, MXN, PLN, UAH, KZT]} # odporność: dawny zakres sześciu walut

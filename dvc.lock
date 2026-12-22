@@ -9,15 +9,27 @@ stages:
       size: 6066
     - path: src/fxstable/config.py
       hash: md5
-      md5: eaa938fe17c3213d138c09f1c93d8c4b
-      size: 10235
+      md5: f050b2800dc066e05b2d9b4c60aa5a7a
+      size: 10826
     - path: src/fxstable/ingestion
       hash: md5
-      md5: 117d6cb0f774820f0b333f13eae61b80.dir
-      size: 51192
-      nfiles: 19
+      md5: 78135a34830e5fe6120cff9bc1e84db1.dir
+      size: 54890
+      nfiles: 20
     params:
       params.yaml:
+        argentina:
+          base_url: https://api.argentinadatos.com/v1
+          series:
+            deposit_30d:
+              path: finanzas/tasas/depositos30Dias
+              lag_days: 4
+            mep:
+              path: cotizaciones/dolares/bolsa
+              lag_days: 1
+            ccl:
+              path: cotizaciones/dolares/contadoconliqui
+              lag_days: 1
         bis:
           base_url: https://stats.bis.org/api/v2
           dataflow: BIS/WS_CBPOL/1.0
@@ -62,7 +74,9 @@ stages:
           venues:
             binance:
               page_limit: 1000
-            bitso: {}
+            bitso:
+              hourly: true
+              page_limit: 1000
             btcturk: {}
             whitebit: {}
             okx: {}
@@ -75,7 +89,8 @@ stages:
             kraken: {}
             indodax: {}
             upbit: {}
-            bithumb: {}
+            bithumb:
+              hourly: true
             bybit: {}
             bitget: {}
           extra_pairs:
@@ -154,26 +169,26 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: b39fca41ce405367323aa093709b597d.dir
-      size: 9997576
-      nfiles: 748
+      md5: 8850d4263c5eb4fee9124b17d112ec83.dir
+      size: 15757978
+      nfiles: 884
   select:
     cmd: uv run fxstable preprocess select
     deps:
     - path: data/raw
       hash: md5
-      md5: b39fca41ce405367323aa093709b597d.dir
-      size: 9997576
-      nfiles: 748
+      md5: 8850d4263c5eb4fee9124b17d112ec83.dir
+      size: 15757978
+      nfiles: 884
     - path: src/fxstable/catalog.py
       hash: md5
-      md5: d35211f8315738e41713278bcc38b4c6
-      size: 4926
+      md5: f5610618b868323df0776a2d01b9d1f0
+      size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 11b2f6e3e3949b9d5796674bd5d83766.dir
-      size: 47745
-      nfiles: 12
+      md5: e83e8e1ab306241fdcdd89aa744bcc14.dir
+      size: 50286
+      nfiles: 13
     params:
       params.yaml:
         preprocess.currencies:
@@ -204,6 +219,13 @@ stages:
               secondary:
                 venue: bybit
                 symbol: USDT/PLN
+            COP:
+              primary:
+                venue: bitso
+                symbol: USDT/COP
+              secondary:
+                venue: binance
+                symbol: USDT/COP
         sample:
           start: '2020-01-01'
           end: '2026-11-30'
@@ -211,37 +233,37 @@ stages:
     outs:
     - path: data/processed/series_candidates.parquet
       hash: md5
-      md5: 96bab850ed965eb6a8b392d975679484
-      size: 13493
+      md5: d061314a6fd35190a88db1cd09ef0f1f
+      size: 13496
     - path: data/processed/series_selection.parquet
       hash: md5
-      md5: a2c07c0505cadecdff5428e99032783d
-      size: 5552
+      md5: 6b722dce94a68350045474686d0aac88
+      size: 5554
     - path: data/processed/series_stats.parquet
       hash: md5
-      md5: 844d77c73bd811062cb81cc5c8a39460
-      size: 11171
+      md5: e6c7354a1e09487b65b356256e8c32d9
+      size: 11174
     - path: reports/preprocessing/select.json
       hash: md5
-      md5: f94955e32d9af184bec98eae04a6772d
-      size: 6097
+      md5: f1b26c6242572ed777649aae7bbaa1b1
+      size: 6099
   standardize:
     cmd: uv run fxstable preprocess standardize
     deps:
     - path: data/raw
       hash: md5
-      md5: b39fca41ce405367323aa093709b597d.dir
-      size: 9997576
-      nfiles: 748
+      md5: 8850d4263c5eb4fee9124b17d112ec83.dir
+      size: 15757978
+      nfiles: 884
     - path: src/fxstable/catalog.py
       hash: md5
-      md5: d35211f8315738e41713278bcc38b4c6
-      size: 4926
+      md5: f5610618b868323df0776a2d01b9d1f0
+      size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 11b2f6e3e3949b9d5796674bd5d83766.dir
-      size: 47745
-      nfiles: 12
+      md5: e83e8e1ab306241fdcdd89aa744bcc14.dir
+      size: 50286
+      nfiles: 13
     params:
       params.yaml:
         preprocess.flags:
@@ -257,48 +279,48 @@ stages:
     outs:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ed2b1cb0b3729ff4786a3d0c210319f8
-      size: 3787339
+      md5: ec4d3fd4e44913f7b9464ba74e071918
+      size: 3645045
     - path: data/processed/fx_daily.parquet
       hash: md5
       md5: f934b42d0605581cf8de79beaadc7664
       size: 2082947
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 1458942eb655915d5edd640e3bbc5316
-      size: 811378
+      md5: 2a84d7a5c53ff06092f4e4c0605e4358
+      size: 869645
     - path: reports/preprocessing/standardize.json
       hash: md5
-      md5: 27ae2a4567d4499bfae6a4fe7ff7c265
-      size: 23112
+      md5: 1df75e49cec649b9f7547b457659fe1b
+      size: 23326
   panel:
     cmd: uv run fxstable preprocess panel
     deps:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ed2b1cb0b3729ff4786a3d0c210319f8
-      size: 3787339
+      md5: ec4d3fd4e44913f7b9464ba74e071918
+      size: 3645045
     - path: data/processed/fx_daily.parquet
       hash: md5
       md5: f934b42d0605581cf8de79beaadc7664
       size: 2082947
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 1458942eb655915d5edd640e3bbc5316
-      size: 811378
+      md5: 2a84d7a5c53ff06092f4e4c0605e4358
+      size: 869645
     - path: data/processed/series_candidates.parquet
       hash: md5
-      md5: 96bab850ed965eb6a8b392d975679484
-      size: 13493
+      md5: d061314a6fd35190a88db1cd09ef0f1f
+      size: 13496
     - path: data/processed/series_selection.parquet
       hash: md5
-      md5: a2c07c0505cadecdff5428e99032783d
-      size: 5552
+      md5: 6b722dce94a68350045474686d0aac88
+      size: 5554
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 11b2f6e3e3949b9d5796674bd5d83766.dir
-      size: 47745
-      nfiles: 12
+      md5: e83e8e1ab306241fdcdd89aa744bcc14.dir
+      size: 50286
+      nfiles: 13
     params:
       params.yaml:
         preprocess.audited_currencies:
@@ -341,30 +363,31 @@ stages:
           defillama: 7
           bluelytics: 14
           fear_greed: 3
-          bis: 400
+          bis: 14
+          argentina: 14
         sample:
           start: '2020-01-01'
           end: '2026-11-30'
     outs:
     - path: data/processed/panel_daily.parquet
       hash: md5
-      md5: 64a7a2a16160c1e7b4df2abd9423e2a2
-      size: 4019789
+      md5: f488e7b2c7b6d4e312ee09baf82a64cf
+      size: 4297322
     - path: reports/preprocessing/panel.json
       hash: md5
-      md5: c9c2ecfb1e1485c1a22df2111a582b7e
-      size: 10821
+      md5: 4435bfa390e1c5dd32a1f3c976147ab5
+      size: 11441
   features:
     cmd: uv run fxstable features
     deps:
     - path: data/processed/panel_daily.parquet
       hash: md5
-      md5: 64a7a2a16160c1e7b4df2abd9423e2a2
-      size: 4019789
+      md5: f488e7b2c7b6d4e312ee09baf82a64cf
+      size: 4297322
     - path: src/fxstable/features
       hash: md5
-      md5: 5f22975cee8e23206c6f2217708034b0.dir
-      size: 27673
+      md5: 1556d0a7bee793e2eadbf66ca5ddb93e.dir
+      size: 28145
       nfiles: 8
     params:
       params.yaml:
@@ -446,13 +469,13 @@ stages:
     outs:
     - path: data/features/dataset.parquet
       hash: md5
-      md5: 18a66e3a8a34a89c63ed742b2dfef32a
-      size: 6521321
+      md5: 0ec5bee68d41f2eb5d4e991e12e98342
+      size: 6564612
     - path: data/features/dictionary.csv
       hash: md5
-      md5: 104127baec581fd5e2c35026a330aa9d
-      size: 13723
+      md5: 1496fcc1ae8f3e1669c041e17d5f8a2e
+      size: 13745
     - path: reports/features/features.json
       hash: md5
-      md5: a66676c2f5476fe3512127205dda284e
-      size: 6607
+      md5: cd01bc28b47e8e199001f47eb98d26fe
+      size: 6600

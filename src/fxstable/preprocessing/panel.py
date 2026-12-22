@@ -189,6 +189,7 @@ def build_currency_panel(
         part = reference[reference["name"] == name]
         panel = _asof(panel, part, name, {"value": name}, cutoff=cutoff)
         panel = _mask_stale(panel, name, {"value": name}, age_limit(name, settings.max_age_days))
+        panel = panel.copy()  # scala bloki pamięci: kolumny dochodzą pojedynczo
 
     panel["has_crypto"] = panel["cr_lc_close"].notna()
     front = ["currency", "date", "origin_utc", "has_crypto"]

@@ -108,8 +108,8 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
 
     Źródła: yahoo_market (close), fred (value), defillama (circulating_usd), bluelytics
     (średnia kupna i sprzedaży), fear_greed (value), bis_policy_rates (stopa polityki; nazwa
-    `bis_<obszar>`). Flagi: nonpositive oraz jump (tylko
-    kontrakty terminowe).
+    `bis_<obszar>`), argentina_rates (stopa depozytowa, MEP, CCL). Flagi:
+    nonpositive oraz jump (tylko kontrakty terminowe).
     """
     parts: list[pd.DataFrame] = []
 
@@ -150,10 +150,15 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
     policy = frames.get("bis_policy_rates")
     if policy is not None and not policy.empty:
         add("bis", policy["area"], policy["date"], policy["value"], policy["available_at_utc"])
+    argentina = frames.get("argentina_rates")
+    if argentina is not None and not argentina.empty:
+        add("argentina", argentina["series"], argentina["date"], argentina["value"],
+            argentina["available_at_utc"])  # fmt: skip
     if not parts:
         return empty("reference_daily")
 
-    ref = pd.concat(parts, ignore_index=True)
+    # brak wartości to nie obserwacja: as-of ma sięgnąć po ostatnią znaną (BIS: NaN w weekendy)
+    ref = pd.concat(parts, ignore_index=True).dropna(subset=["value"])
     ref["name"] = ref["source"] + "_" + ref["series"].str.lower()
     ref = ref.sort_values(["name", "date"]).drop_duplicates(["name", "date"], keep="last")
     ref = ref.reset_index(drop=True)

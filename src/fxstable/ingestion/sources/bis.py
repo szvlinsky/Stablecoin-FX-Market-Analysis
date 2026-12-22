@@ -36,7 +36,7 @@ def parse_csv(text: str) -> list[dict[str, Any]]:
             raise ValueError(
                 f"BIS: brak kolumny {exc} w odpowiedzi (są: {sorted(fields)})"
             ) from exc
-        if raw in (None, ""):
+        if raw is None or raw.strip().lower() in ("", "nan"):  # BIS: "NaN" w weekendy i święta
             continue
         try:
             day = date.fromisoformat(period)

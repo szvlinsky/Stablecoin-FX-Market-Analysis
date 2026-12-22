@@ -87,6 +87,8 @@ class IngestConfig(_Strict):
 class VenueConfig(_Strict):
     enabled: bool = True
     page_limit: int | None = Field(default=None, gt=0)  # None = domyślny limit giełdy
+    # doba giełdy inna niż UTC: pobierz też świece 1h, z których silver składa dobę UTC
+    hourly: bool = False
     credentials_env: dict[str, str] = {}  # opcja CCXT -> nazwa zmiennej środowiskowej
 
 
@@ -143,6 +145,18 @@ class BisConfig(_Strict):
         return self
 
 
+class ArgentinaSeriesConfig(_Strict):
+    path: str  # ścieżka w API; stopy mają pole `valor`, kursy `compra` i `venta`
+    lag_days: int = Field(ge=1)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
+
+
+class ArgentinaConfig(_Strict):
+    """Stopa depozytowa oraz kursy MEP i CCL z ArgentinaDatos (BIS skończył serię AR w 2025)."""
+
+    base_url: str
+    series: dict[str, ArgentinaSeriesConfig] = Field(min_length=1)
+
+
 class FredSeriesConfig(_Strict):
     lag_days: int = Field(ge=0)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
 
@@ -168,6 +182,7 @@ class Settings(_Strict):
     fear_greed: FearGreedConfig
     fred: FredConfig
     bis: BisConfig
+    argentina: ArgentinaConfig
     sample: Sample
     split: Split
     currency_rules: CurrencyRules

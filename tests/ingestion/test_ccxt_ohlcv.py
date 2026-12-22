@@ -8,6 +8,7 @@ from fxstable.config import Settings
 from fxstable.ingestion.errors import MissingCredentialsError
 from fxstable.ingestion.sources.ccxt_ohlcv import (
     DAY_MS,
+    HOUR_MS,
     OhlcvExchange,
     candles_to_rows,
     fetch_daily_history,
@@ -251,3 +252,24 @@ def test_make_exchange_requires_credentials_from_environment() -> None:
 def test_make_exchange_rejects_unknown_id() -> None:
     with pytest.raises(ValueError, match="Nieznane id"):
         make_exchange("no-such-exchange", {})
+
+
+def test_hourly_venue_gets_an_extra_job_with_hourly_availability(
+    make_settings: Callable[..., Settings],
+) -> None:
+    start = ms(date(2026, 1, 10))
+    hours = [[float(start + i * HOUR_MS), 1.0, 2.0, 0.5, 1.5, 1.0] for i in range(60)]
+    exchange = FakeExchange([market("USDT", "TRY")], {"USDT/TRY": hours})
+    settings = make_settings(ccxt={"venues": {"alpha": {"hourly": True}}})
+    result = plan(
+        settings,
+        now=NOW,
+        exchange_factory=factory_for({"alpha": exchange, "beta": FakeExchange([], {})}),
+        sleep=lambda _: None,
+    )
+    job = next(j for j in result.jobs if j.label == "alpha USDT/TRY 1h")
+    assert job.partition["timeframe"] == "1h"
+    rows = job.fetch(None).rows
+    assert len(rows) == 48  # 10. i 11.01 w całości, bez trwającej doby 12.01
+    assert rows[0]["timeframe"] == "1h"
+    assert rows[0]["available_at_utc"] == datetime(2026, 1, 10, 1, tzinfo=UTC)

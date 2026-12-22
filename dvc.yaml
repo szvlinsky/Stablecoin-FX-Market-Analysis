@@ -6,7 +6,7 @@ stages:
       - src/fxstable/cli.py
       - src/fxstable/config.py
       - src/fxstable/ingestion
-    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed, bis]
+    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed, bis, argentina]
     outs:
       - data/raw:
           persist: true

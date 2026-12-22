@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -96,3 +97,19 @@ def test_prospective_data_must_not_enter_panel_or_gold(
     assert dc.check_prospective_untouched(gold, panel, ok).ok
     leaked = gold.assign(date=gold["date"] + pd.Timedelta(days=30))  # dni po prospective_start
     assert not dc.check_prospective_untouched(leaked, panel, ok).ok
+
+
+def test_snapshot_check_rejects_a_venue_with_a_non_utc_day(
+    tmp_path: Path, make_settings: Callable[..., Settings]
+) -> None:
+    settings: Settings = make_settings()
+    pair = {"currency": "TRY", "venue": "alpha", "symbol": "USDT/TRY"}
+    pd.DataFrame([{**pair, "role": "primary"}]).to_parquet(tmp_path / "series_selection.parquet")
+    pd.DataFrame([{**pair, "stablecoin": "USDT", "qualifies": True}]).to_parquet(
+        tmp_path / "series_candidates.parquet"
+    )
+    for aligned in (True, False):
+        pd.DataFrame([{**pair, "utc_aligned": aligned}]).to_parquet(
+            tmp_path / "crypto_daily.parquet"
+        )
+        assert dc.check_snapshot_alignment(tmp_path, settings).ok is aligned

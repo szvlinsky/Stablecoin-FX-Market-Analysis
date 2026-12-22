@@ -205,3 +205,15 @@ def test_reference_without_inputs_is_empty_with_schema() -> None:
     out = standardize_reference({}, FLAGS)
     assert out.empty
     assert "available_at_utc" in out.columns
+
+
+def test_reference_missing_values_do_not_hide_the_last_known_rate() -> None:
+    days = pd.to_datetime(["2026-01-09", "2026-01-10"])  # piątek i sobota
+    raw = pd.DataFrame(
+        {
+            "area": "TR", "date": days, "value": [38.0, float("nan")],
+            "available_at_utc": days.tz_localize("UTC") + pd.Timedelta(days=1),
+        }
+    )  # fmt: skip
+    out = standardize_reference({"bis_policy_rates": raw}, FlagsConfig())
+    assert list(out["value"]) == [38.0]

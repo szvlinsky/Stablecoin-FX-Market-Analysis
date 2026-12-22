@@ -56,7 +56,9 @@ class AuxConfig(_Strict):
     usdc_usdt: PairRef
 
 
-AGE_SOURCES = ("ccxt", "yahoo_market", "fred", "defillama", "bluelytics", "fear_greed", "bis")
+AGE_SOURCES = (
+    "ccxt", "yahoo_market", "fred", "defillama", "bluelytics", "fear_greed", "bis", "argentina",
+)  # fmt: skip
 
 
 class PreprocessConfig(_Strict):

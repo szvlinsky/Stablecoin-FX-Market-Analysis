@@ -151,6 +151,20 @@ BIS_POLICY_RATES = Dataset(
     time_col="date",
 )
 
+ARGENTINA_RATES = Dataset(
+    name="argentina_rates",
+    columns=(
+        *_string("series"),
+        Column("date", "date"),
+        *_float("value"),
+        Column("available_at_utc", "timestamp"),
+    ),
+    key=("series", "date"),
+    values=("value",),
+    partition=("series",),
+    time_col="date",
+)
+
 FEAR_GREED = Dataset(
     name="fear_greed",
     columns=(
@@ -174,4 +188,5 @@ ALL_DATASETS = (
     FRED,
     FEAR_GREED,
     BIS_POLICY_RATES,
+    ARGENTINA_RATES,
 )
