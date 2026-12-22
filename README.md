@@ -7,7 +7,7 @@ Dane, cechy i (w kolejnym kroku) modele w jednym odtwarzalnym potoku.
 
 | Warstwa | Katalog | Komenda | Co robi |
 |---|---|---|---|
-| **bronze** | `data/raw` | `uv run fxstable ingest` | Surowe pobrania (tylko dopisywane, z wersjami i czasem pobrania): CCXT, Yahoo Finance, FRED, DefiLlama, Bluelytics, Fear & Greed. |
+| **bronze** | `data/raw` | `uv run fxstable ingest` | Surowe pobrania (tylko dopisywane, z wersjami i czasem pobrania): CCXT, Yahoo Finance, FRED, DefiLlama, Bluelytics, Fear & Greed, BIS, ArgentinaDatos. |
 | **silver** | `data/processed` | `uv run fxstable preprocess all` | Czas UTC, najnowsza wersja rekordu, flagi jakości (bez poprawiania wartości), wybór giełd, panel dzienny *as-of*. |
 | **gold** | `data/features` | `uv run fxstable features` | Cechy (grupy w `features/groups.py`) i cele (zwrot i zmienność w horyzoncie h) gotowe do modelowania. |
 
@@ -48,20 +48,25 @@ for fold in walk_forward_folds(task, S.split, refit_every=21):  # fold.period: "
 i KZT, odporność), `ars` (ARS osobno: cel to kurs „blue" z innej pory dnia) i `extended` (wszystkie 10).
 Zakres potwierdzający musi spełniać `currency_rules` (liczone **tylko na okresie treningowym**): min. 400 wierszy
 we wspólnej próbie oraz brak szumu notowań Yahoo (AR(1) ≥ −0,15, VR(5) ≥ 0,8), a jego waluty muszą mieć potwierdzoną
-porę notowań (`preprocess.audited_currencies`, wynik `audit fx-timing`). IDR odpada na szumie, COP i KRW na krótkiej
-historii, UAH i KZT na braku potwierdzenia pory notowań. Tabela kryteriów: notatnik 02, sekcja 5.
+porę notowań (`preprocess.audited_currencies`, wynik `audit fx-timing`). IDR odpada na szumie, KRW na krótkiej
+historii, COP, UAH i KZT na braku potwierdzenia pory notowań. Tabela kryteriów: notatnik 02, sekcja 5.
 
 ## Dane z literatury (ingest)
 
 Model A (benchmark bez stablecoinów) zawiera, poza cechami własnego kursu: VIX, dolara i rentowności USA, surowce,
 **globalny cykl finansowy** (S&P 500, MOVE, EEM, EMB; Yahoo) i **carry** (stopa polityki banku centralnego waluty minus
-stopa USA; BIS, `bis` w `params.yaml`). Dzięki temu różnica B − A mierzy wyłącznie informację ze stablecoinów, a nie
+stopa USA; BIS, `bis` w `params.yaml`; dla ARS stopa depozytów 30-dniowych z ArgentinaDatos, bo BIS skończył serię w 2025). Dzięki temu różnica B − A mierzy wyłącznie informację ze stablecoinów, a nie
 zastępcze informacje fundamentalne. Po dodaniu nowych źródeł:
 
 ```bash
 uv run fxstable ingest yahoo_market bis   # tylko nowe serie (ingest w dvc.yaml jest zamrożony)
 uv run dvc repro                          # silver i gold; potem dvc status i commit dvc.lock
 ```
+
+**Pora ceny krypto.** Kurs FX jest z 00:00 UTC, a doba Bitso kończy się o 06:00, Bithumb o 15:00. Dla giełd z
+`hourly: true` bronze pobiera też świece godzinowe, a silver składa z nich dobę UTC (`preprocessing/candles.py`);
+zgodność pilnuje `fxstable audit data`. **Premia** liczona jest względem kursu, który prognozujemy: dla ARS względem
+blue, dla reszty względem Yahoo.
 
 Dwie dodatkowe grupy cech (tylko model B, bez nowych źródeł poza podażą na łańcuchach):
 
