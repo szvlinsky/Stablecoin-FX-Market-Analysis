@@ -9,8 +9,9 @@ from datetime import datetime
 import ccxt
 
 from fxstable.config import Settings
-from fxstable.ingestion.http import get_json
+from fxstable.ingestion.http import get_json, get_text
 from fxstable.ingestion.sources import (
+    bis,
     bluelytics,
     ccxt_ohlcv,
     defillama,
@@ -29,6 +30,7 @@ SOURCE_NAMES = (
     "defillama",
     "fred",
     "fear_greed",
+    "bis",
 )
 
 
@@ -62,6 +64,8 @@ def collect_plans(
             result = defillama.plan(settings, now=now, fetch_json=get_json)
         elif name == "fear_greed":
             result = fear_greed.plan(settings, now=now, fetch_json=get_json)
+        elif name == "bis":
+            result = bis.plan(settings, now=now, fetch_text=get_text)
         else:
             api_key = os.environ.get(settings.fred.api_key_env)
             result = fred.plan(settings, now=now, fetch_json=get_json, api_key=api_key)

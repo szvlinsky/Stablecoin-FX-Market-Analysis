@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from fxstable.config import Settings
-from fxstable.ingestion.sources import bluelytics, defillama, fred, yahoo_fx
+from fxstable.ingestion.sources import bis, bluelytics, defillama, fred, yahoo_fx
 
 NOW = datetime(2026, 1, 12, 15, 0, tzinfo=UTC)
 
@@ -154,6 +154,24 @@ def test_defillama_jobs_cover_total_and_symbols_and_cache_ids(
     assert fetch_json.calls[-1][1] == {"stablecoin": "2"}
 
 
+def test_defillama_chain_jobs_use_chain_endpoint(
+    make_settings: Callable[..., Settings],
+) -> None:
+    settings = make_settings(defillama={"chains": ["Tron"], "chain_symbols": ["USDT"]})
+    fetch_json = FakeJson(
+        {"/stablecoins": LISTING, "/stablecoincharts/Tron": [chart(date(2026, 1, 9), 6.0e10)]}
+    )
+    plan = defillama.plan(settings, now=NOW, fetch_json=fetch_json)
+    job = plan.jobs[-1]
+    assert job.label == "USDT_TRON"
+    out = job.fetch(None)
+    assert fetch_json.calls[-1] == (
+        "https://example.test/stablecoincharts/Tron",
+        {"stablecoin": "1"},
+    )
+    assert out.rows[0]["series"] == "USDT_TRON"
+
+
 def test_defillama_rejects_unexpected_chart_format() -> None:
     with pytest.raises(ValueError, match="DeFiLlama"):
         defillama.parse_chart("total", [{"date": "x"}])
@@ -195,3 +213,46 @@ def test_fred_job_sends_key_and_start_date(make_settings: Callable[..., Settings
 def test_fred_rejects_unexpected_format() -> None:
     with pytest.raises(ValueError, match="FRED"):
         fred.parse_observations("VIXCLS", {"oops": []}, lag_days=1)
+
+
+# --- BIS ---------------------------------------------------------------------------------
+
+BIS_CSV = """DATAFLOW,FREQ:Frequency,REF_AREA:Reference area,TIME_PERIOD:Time period,OBS_VALUE:Value
+BIS:WS_CBPOL(1.0),D,TR,2026-01-08,38.0
+BIS:WS_CBPOL(1.0),D,TR,2026-01-09,38.0
+BIS:WS_CBPOL(1.0),D,TR,2026-01-10,
+BIS:WS_CBPOL(1.0),D,TR,2026-01-12,37.5
+"""
+
+
+def test_bis_parse_csv_handles_labelled_headers_and_missing_values() -> None:
+    rows = bis.parse_csv(BIS_CSV)
+    assert [(r["area"], r["date"], r["value"]) for r in rows] == [
+        ("TR", date(2026, 1, 8), 38.0),
+        ("TR", date(2026, 1, 9), 38.0),
+        ("TR", date(2026, 1, 12), 37.5),
+    ]
+    assert rows[0]["available_at_utc"] == datetime(2026, 1, 9, tzinfo=UTC)
+    with pytest.raises(ValueError, match="brak kolumny"):
+        bis.parse_csv("A,B\n1,2\n")
+
+
+def test_bis_job_per_area_drops_unavailable_and_passes_period(
+    make_settings: Callable[..., Settings],
+) -> None:
+    calls: list[tuple[str, Mapping[str, str] | None]] = []
+
+    def fetch_text(url: str, params: Mapping[str, str] | None = None) -> str:
+        calls.append((url, params))
+        return BIS_CSV
+
+    plan = bis.plan(make_settings(), now=NOW, fetch_text=fetch_text)
+    assert [j.label for j in plan.jobs] == ["US", "TR"]
+    job = next(j for j in plan.jobs if j.label == "TR")
+    output = job.fetch(None)
+    assert [r["date"] for r in output.rows] == [date(2026, 1, 8), date(2026, 1, 9)]
+    # 12.01 jest dniem "teraz", ale dostępny dopiero 13.01
+    assert output.notes == {"dropped_unavailable": 1}
+    assert job.partition == {"area": "TR"}
+    assert calls[0][0].endswith("/data/dataflow/BIS/WS_CBPOL/1.0/D.TR")
+    assert calls[0][1] == {"format": "csv", "startPeriod": "2026-01-01"}

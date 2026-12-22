@@ -1,12 +1,12 @@
 stages:
   ingest: # w wydaniu pracy zamrożony: dvc repro nie pobiera ponownie (odmroź: dvc unfreeze ingest)
     cmd: uv run fxstable ingest
-    frozen: false
+    frozen: true
     deps:
       - src/fxstable/cli.py
       - src/fxstable/config.py
       - src/fxstable/ingestion
-    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed]
+    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed, bis]
     outs:
       - data/raw:
           persist: true
@@ -14,7 +14,7 @@ stages:
   select:
     cmd: uv run fxstable preprocess select
     deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
-    params: [sample, preprocess.currencies, preprocess.selection]
+    params: [sample, split.oos_start, preprocess.currencies, preprocess.selection]
     outs:
       - data/processed/series_stats.parquet
       - data/processed/series_candidates.parquet
@@ -40,11 +40,14 @@ stages:
       - data/processed/fx_daily.parquet
       - data/processed/reference_daily.parquet
       - data/processed/series_selection.parquet
+      - data/processed/series_candidates.parquet
       - src/fxstable/preprocessing
     params:
       - sample
       - preprocess.currencies
+      - preprocess.consensus
       - preprocess.crypto_extra_lag_days
+      - preprocess.audited_currencies
       - preprocess.aux
       - preprocess.max_age_days
     outs:
@@ -52,20 +55,30 @@ stages:
     metrics:
       - reports/preprocessing/panel.json: {cache: false}
 
-  # features:
-  #   cmd: uv run fxstable features
-  #   deps: [data/processed/panel_daily.parquet, src/fxstable/features]
-  #   params: [sample, features.horizons, features.windows, features.lags,
-  #            features.stablecoin, features.groups, features.target_series]
-  #   outs: [data/features/dataset.parquet]
-  #
-  # train: # A i B uczone razem (wspólna próba)
+  features:
+    cmd: uv run fxstable features
+    deps:
+      - data/processed/panel_daily.parquet
+      - src/fxstable/features
+    params:
+      - sample
+      - features
+    outs:
+      - data/features/dataset.parquet
+      - data/features/dictionary.csv
+    metrics:
+      - reports/features/features.json: {cache: false}
+
+  # ====================================================================================
+  # Modelowanie: SZKIC NA KOLEJNY KROK (zakomentowane do czasu implementacji).
+  # ====================================================================================
+  # train: # A i B uczone razem (wspólna próba), regresja, klasyfikacja i zmienność
   #   matrix:
-  #     scope: [pooled, pooled_ex_ars, ars]
+  #     scope: [pooled, pooled_wide, ars, extended]
   #     horizon: ${features.horizons}
   #   cmd: uv run fxstable train --scope ${item.scope} --horizon ${item.horizon}
   #   deps: [data/features/dataset.parquet, src/fxstable/modeling]
-  #   params: [sample, features.scopes, features.groups, features.sample_rule, evaluation, model]
+  #   params: [sample, split, features.scopes, features.groups, evaluation, model]
   #   outs:
   #     - data/predictions/${item.scope}_h${item.horizon}.parquet
   #     - reports/shap/${item.scope}_h${item.horizon}.csv
@@ -75,5 +88,5 @@ stages:
   # evaluate:
   #   cmd: uv run fxstable evaluate
   #   deps: [data/predictions, src/fxstable/modeling/evaluate.py]
-  #   params: [evaluation.periods]
+  #   params: [split, evaluation]
   #   outs: [reports/evaluation]

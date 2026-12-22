@@ -76,9 +76,14 @@ def standardize_crypto(
 def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
     """Dzienne kursy FX z momentem obserwacji i flagami.
 
-    snapshot_utc to północ czasu londyńskiego daty `date` w UTC (z uwzględnieniem czasu
-    letniego): wartość dzienna Yahoo odpowiada cenie z początku doby londyńskiej (test
-    korelacji zwrotów dziennych z godzinowymi, 00:00 do 01:00).
+    snapshot_utc to 00:00 UTC daty `date`: audyt godzinowy (`fxstable audit fx-timing`) pokazuje,
+    że `close` dzienny Yahoo zgadza się z ceną godzinową o 00:00 UTC przez cały rok (offset 0 h
+    od północy Londynu zimą, +1 h latem), a `high` i `low` obejmują okno 24 h sięgające po tej
+    chwili, więc nie są znane w momencie decyzji (patrz panel).
+
+    bad_tick: skok powyżej progu `jump_log.fx`, po którym następnego dnia kurs wraca niemal
+    dokładnie (suma obu zwrotów < 20% skoku). To błąd notowania, nie zdarzenie rynkowe
+    (np. USDZAR 2024-11-15: 14,86 zamiast 18,2); panel pomija takie obserwacje.
     """
     df = fx.sort_values(["pair", "date"]).drop_duplicates(["pair", "date"], keep="last")
     df = df.reset_index(drop=True)
@@ -89,7 +94,10 @@ def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
     df["nonpositive"] = ~(df["close"] > 0)
     df["stale_quote"] = df["ret_log"] == 0
     df["jump"] = df["ret_log"].abs() > flags.jump_log.fx
-    snapshot = df["date"].dt.tz_localize("Europe/London").dt.tz_convert("UTC")
+    next_ret = df.groupby("pair", sort=False)["ret_log"].shift(-1)
+    round_trip = (df["ret_log"] + next_ret).abs() < 0.2 * df["ret_log"].abs()
+    df["bad_tick"] = df["jump"] & round_trip
+    snapshot = df["date"].dt.tz_localize("UTC")
     df["snapshot_utc"] = snapshot.astype(NS_UTC)
     df["available_at_utc"] = df["available_at_utc"].astype(NS_UTC)
     return conform(df, "fx_daily")
@@ -99,7 +107,8 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
     """Dane referencyjne w jednej tabeli długiej: name, source, date, value, available_at_utc.
 
     Źródła: yahoo_market (close), fred (value), defillama (circulating_usd), bluelytics
-    (średnia kupna i sprzedaży), fear_greed (value). Flagi: nonpositive oraz jump (tylko
+    (średnia kupna i sprzedaży), fear_greed (value), bis_policy_rates (stopa polityki; nazwa
+    `bis_<obszar>`). Flagi: nonpositive oraz jump (tylko
     kontrakty terminowe).
     """
     parts: list[pd.DataFrame] = []
@@ -138,6 +147,9 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
     if sentiment is not None and not sentiment.empty:
         add("fear_greed", pd.Series("index", index=sentiment.index), sentiment["date"],
             sentiment["value"], sentiment["available_at_utc"])  # fmt: skip
+    policy = frames.get("bis_policy_rates")
+    if policy is not None and not policy.empty:
+        add("bis", policy["area"], policy["date"], policy["value"], policy["available_at_utc"])
     if not parts:
         return empty("reference_daily")
 

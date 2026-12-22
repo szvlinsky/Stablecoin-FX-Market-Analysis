@@ -16,12 +16,20 @@ class RetryableHttpError(Exception):
     """Odpowiedź z kodem, przy którym warto spróbować ponownie."""
 
 
-def get_json(url: str, params: Mapping[str, str] | None = None, *, timeout: float = 30.0) -> Any:
-    def call() -> Any:
+def _get(url: str, params: Mapping[str, str] | None, timeout: float) -> httpx.Response:
+    def call() -> httpx.Response:
         response = httpx.get(url, params=params, timeout=timeout, follow_redirects=True)
         if response.status_code in RETRYABLE_STATUS:
             raise RetryableHttpError(f"HTTP {response.status_code} dla {response.url.host}")
         response.raise_for_status()
-        return response.json()
+        return response
 
     return with_retry(call, retry_on=(httpx.TransportError, RetryableHttpError))
+
+
+def get_json(url: str, params: Mapping[str, str] | None = None, *, timeout: float = 30.0) -> Any:
+    return _get(url, params, timeout).json()
+
+
+def get_text(url: str, params: Mapping[str, str] | None = None, *, timeout: float = 60.0) -> str:
+    return _get(url, params, timeout).text

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from fxstable.preprocessing.selection import choose_series, evaluate_candidates
+from fxstable.preprocessing.selection import choose_series, consensus_series, evaluate_candidates
 from fxstable.preprocessing.settings import SelectionConfig
 from fxstable.preprocessing.validate import PreprocessingError
 
@@ -130,3 +130,17 @@ def test_manual_pick_of_unknown_series_fails_loudly() -> None:
     )
     with pytest.raises(PreprocessingError, match="nope"):
         choose_series(cand, ["TRY"], cfg)
+
+
+def test_consensus_series_takes_qualifying_venues_and_picks() -> None:
+    result = candidates(
+        stats_row("a", "USDT/TRY"),
+        stats_row("b", "USDT/TRY", history_days=100),  # odpada
+        stats_row("c", "USDT/TRY"),
+        stats_row("d", "USDC/TRY"),  # inny stablecoin
+    )
+    assert consensus_series(result, [("z", "USDT/TRY")], "TRY", "USDT") == [
+        ("a", "USDT/TRY"),
+        ("c", "USDT/TRY"),
+        ("z", "USDT/TRY"),
+    ]

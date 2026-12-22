@@ -44,20 +44,30 @@ class FlagsConfig(_Strict):
     jump_log: JumpLog = JumpLog()
 
 
+class ConsensusConfig(_Strict):
+    """Cena konsensusowa: mediana cen USDT/waluta z giełd spełniających reguły selekcji."""
+
+    min_venues: int = Field(default=2, ge=1)  # mniej świeżych giełd w dniu = brak wartości
+
+
 class AuxConfig(_Strict):
     usd_leg: PairRef
     btc: PairRef
     usdc_usdt: PairRef
 
 
-AGE_SOURCES = ("ccxt", "yahoo_market", "fred", "defillama", "bluelytics", "fear_greed")
+AGE_SOURCES = ("ccxt", "yahoo_market", "fred", "defillama", "bluelytics", "fear_greed", "bis")
 
 
 class PreprocessConfig(_Strict):
     currencies: list[str] = Field(min_length=1)
     crypto_extra_lag_days: int = Field(default=0, ge=0, le=3)
+    # waluty, dla których `fxstable audit fx-timing` potwierdził porę migawki i okno high/low
+    # Yahoo; pozostałe dostają zakres FX opóźniony o dodatkowy dzień (patrz panel)
+    audited_currencies: list[str] = []
     selection: SelectionConfig = SelectionConfig()
     flags: FlagsConfig = FlagsConfig()
+    consensus: ConsensusConfig = ConsensusConfig()
     aux: AuxConfig
     max_age_days: dict[str, int]
 
@@ -72,6 +82,13 @@ class PreprocessConfig(_Strict):
         if any(limit < 0 for limit in value.values()):
             raise ValueError("max_age_days: limity muszą być >= 0")
         return value
+
+    @model_validator(mode="after")
+    def _audited_are_known_currencies(self) -> Self:
+        unknown = sorted(set(self.audited_currencies) - set(self.currencies))
+        if unknown:
+            raise ValueError(f"audited_currencies: waluty spoza currencies: {unknown}")
+        return self
 
     @model_validator(mode="after")
     def _manual_picks_are_for_known_currencies(self) -> Self:

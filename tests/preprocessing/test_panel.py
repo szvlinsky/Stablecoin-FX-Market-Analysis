@@ -2,6 +2,7 @@ from datetime import date
 from typing import Any
 
 import pandas as pd
+import pytest
 
 from fxstable.preprocessing.panel import build_currency_panel
 from fxstable.preprocessing.settings import PreprocessConfig
@@ -69,8 +70,8 @@ def fx_frame(skip: list[str] | None = None) -> pd.DataFrame:
             "pair": "USDTRY",
             "date": days,
             "open": 30.0,
-            "high": 30.0,
-            "low": 30.0,
+            "high": [c + 1.0 for c in closes],  # zakres dnia d: wyraźnie rozróżnialny po dniach
+            "low": [c - 1.0 for c in closes],
             "close": closes,
             "available_at_utc": [pd.Timestamp(d, tz="UTC") + pd.Timedelta(days=1) for d in days],
         }
@@ -168,11 +169,48 @@ def test_panel_is_not_trimmed_and_flags_missing_crypto() -> None:
     ].all()  # świeca z 8.01
 
 
+def test_bad_ticks_are_dropped_from_the_fx_series() -> None:
+    days = pd.bdate_range("2026-01-05", periods=6)
+    closes = [30.0, 30.1, 20.0, 30.2, 30.3, 30.4]
+    raw = pd.DataFrame(
+        {
+            "pair": "USDTRY",
+            "date": days,
+            "open": closes,
+            "high": closes,
+            "low": closes,
+            "close": closes,
+            "available_at_utc": [pd.Timestamp(d, tz="UTC") + pd.Timedelta(days=1) for d in days],
+        }
+    )
+    panel = build(fx=standardize_fx(raw, make_settings().flags))
+    assert pd.isna(row(panel, "2026-01-07")["fx"])  # błędne notowanie pominięte
+    assert row(panel, "2026-01-08")["fx"] == pytest.approx(30.2)
+
+
+def test_fx_range_is_the_last_completed_bar_not_the_decision_day() -> None:
+    audited = make_settings(audited_currencies=["TRY"])
+    panel = build(audited, fx=fx_frame(skip=["2026-01-13"]))  # 13.01: święto bez notowania
+    wed = row(panel, "2026-01-14")  # poprzedni bar to 12.01 (close 30.0 + 0.1 * 6 = 30.6)
+    assert wed["fx"] == pytest.approx(30.7)
+    assert wed["fx_prev_high"] == pytest.approx(31.6)  # high z 12.01, nie z 14.01
+    assert wed["fx_prev_low"] == pytest.approx(29.6)
+
+
+def test_unaudited_currency_gets_the_range_of_two_bars_back() -> None:
+    panel = build(fx=fx_frame(skip=["2026-01-13"]))  # audited_currencies puste
+    wed = row(panel, "2026-01-14")  # dwa bary wstecz: 09.01 (close 30.0 + 0.1 * 5 = 30.5)
+    assert wed["fx_prev_high"] == pytest.approx(31.5)
+    assert wed["fx_prev_low"] == pytest.approx(29.5)
+
+
 def test_panel_carries_ranges_for_volatility_features() -> None:
     panel = build()
-    for column in ("fx_high", "fx_low", "cr_lc_high", "cr_lc_low"):
+    for column in ("fx_prev_high", "fx_prev_low", "cr_lc_high", "cr_lc_low"):
         assert column in panel.columns
     assert row(panel, "2026-01-14")["cr_lc_high"] == 113.0
+    # zakres z tej samej doby opisuje przyszłość względem decyzji: nie ma go w panelu
+    assert "fx_high" not in panel.columns and "fx_low" not in panel.columns
 
 
 def test_values_older_than_max_age_are_masked_but_age_stays_visible() -> None:
@@ -195,3 +233,42 @@ def test_values_older_than_max_age_are_masked_but_age_stays_visible() -> None:
 def test_without_secondary_there_are_no_secondary_columns() -> None:
     panel = build(secondary=None)
     assert not any(column.startswith("cr2_") for column in panel.columns)
+
+
+VENUES = [("binance", "USDT/TRY"), ("okx", "USDT/TRY")]
+
+
+def test_consensus_is_median_of_venues_with_dispersion() -> None:
+    crypto = crypto_frame()
+    crypto.loc[crypto["venue"] == "okx", "close"] += 2.0  # okx drożej o 2
+    day = row(build(crypto=crypto, consensus=VENUES), "2026-01-14")
+    assert day["cr_cons_n"] == 2.0
+    assert day["cr_cons_close"] == pytest.approx(114.0)  # mediana 113 i 115
+    assert day["cr_cons_disp"] > 0
+
+
+def test_consensus_needs_min_venues() -> None:
+    day = row(build(consensus=VENUES[:1]), "2026-01-14")
+    assert day["cr_cons_n"] == 1.0
+    assert pd.isna(day["cr_cons_close"]) and pd.isna(day["cr_cons_disp"])
+    alone = build(make_settings(consensus={"min_venues": 1}), consensus=VENUES[:1])
+    assert row(alone, "2026-01-14")["cr_cons_close"] == 113.0
+
+
+def test_consensus_skips_venue_with_stale_candles() -> None:
+    crypto = crypto_frame()
+    crypto = crypto[~((crypto["venue"] == "okx") & (crypto["open_time_utc"].dt.day > 10))]
+    day = row(build(crypto=crypto, consensus=VENUES), "2026-01-20")
+    assert day["cr_cons_n"] == 1.0  # świece okx starsze niż max_age_days są maskowane
+    assert pd.isna(day["cr_cons_close"])
+
+
+def test_consensus_ignores_future_data() -> None:
+    full = build(consensus=VENUES)
+    cut = pd.Timestamp("2026-01-14", tz="UTC")
+    early = build(consensus=VENUES, cutoff=cut)
+    cols = ["cr_cons_close", "cr_cons_n", "cr_cons_disp"]
+    pd.testing.assert_frame_equal(
+        early[cols].reset_index(drop=True),
+        full[full["origin_utc"] <= cut][cols].reset_index(drop=True),
+    )

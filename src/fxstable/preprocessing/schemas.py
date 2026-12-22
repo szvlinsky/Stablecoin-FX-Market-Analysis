@@ -27,7 +27,7 @@ FX_DAILY: Schema = {
     "open": "float", "high": "float", "low": "float", "close": "float",
     "ret_log": "float", "gap_days": "float",
     "snapshot_utc": "any", "available_at_utc": "any",
-    "nonpositive": "bool", "stale_quote": "bool", "jump": "bool",
+    "nonpositive": "bool", "stale_quote": "bool", "jump": "bool", "bad_tick": "bool",
 }  # fmt: skip
 
 REFERENCE_DAILY: Schema = {

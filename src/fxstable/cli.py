@@ -10,6 +10,7 @@ import ccxt
 import typer
 from dotenv import load_dotenv
 
+from fxstable.audit.cli import app as audit_app
 from fxstable.catalog import build_catalog
 from fxstable.config import (
     DEFAULT_CATALOG_DIR,
@@ -18,6 +19,7 @@ from fxstable.config import (
     PROJECT_ROOT,
     load_settings,
 )
+from fxstable.features.cli import features_command
 from fxstable.ingestion.plans import SOURCE_NAMES, collect_plans
 from fxstable.ingestion.runner import JobResult, new_run_id, run_jobs, write_manifest
 from fxstable.ingestion.storage import RawStore
@@ -25,6 +27,8 @@ from fxstable.preprocessing.cli import app as preprocess_app
 
 app = typer.Typer(no_args_is_help=True)
 app.add_typer(preprocess_app, name="preprocess")
+app.add_typer(audit_app, name="audit")
+app.command("features")(features_command)
 
 
 @app.callback()
@@ -53,13 +57,21 @@ def _versions() -> dict[str, str]:
     return found
 
 
+def resolve_sources(targets: list[str] | None, options: list[str] | None) -> list[str]:
+    """Źródła do pobrania: wskazane argumentem i/lub --source; brak albo `all` = wszystkie."""
+    names = [*(targets or []), *(options or [])]
+    return list(SOURCE_NAMES) if not names or "all" in names else names
+
+
 @app.command()
 def ingest(
+    targets: Annotated[
+        list[str] | None,
+        typer.Argument(help=f"Źródła: all, {', '.join(SOURCE_NAMES)} (domyślnie all)"),
+    ] = None,
     source: Annotated[
         list[str] | None,
-        typer.Option(
-            "--source", "-s", help=f"Źródła: {', '.join(SOURCE_NAMES)} (domyślnie wszystkie)"
-        ),
+        typer.Option("--source", "-s", help="To samo co argument (zostawione dla zgodności)"),
     ] = None,
     venue: Annotated[
         list[str] | None, typer.Option("--venue", "-v", help="Tylko wskazane giełdy (ccxt)")
@@ -75,7 +87,7 @@ def ingest(
     settings = load_settings(params)
     now = datetime.now(UTC)
     run_id = new_run_id(now)
-    sources = source or list(SOURCE_NAMES)
+    sources = resolve_sources(targets, source)
 
     plan = collect_plans(settings, sources, now=now, venues=venue, log=typer.echo)
     jobs = [j for j in plan.jobs if only is None or only.lower() in j.label.lower()]

@@ -44,6 +44,23 @@ def evaluate_candidates(stats: pd.DataFrame, cfg: SelectionConfig) -> pd.DataFra
     return out
 
 
+def consensus_series(
+    candidates: pd.DataFrame, picks: Sequence[tuple[str, str]], currency: str, stablecoin: str
+) -> list[tuple[str, str]]:
+    """Giełdy do ceny konsensusowej: serie spełniające reguły plus wybrane (główna, dodatkowa).
+
+    Statystyki selekcji kończą się przed OOS, ale o tym, czy giełda wchodzi do mediany w danym
+    dniu, decyduje wyłącznie dostępność jej świec as-of.
+    """
+    pool = candidates[
+        (candidates["currency"] == currency)
+        & (candidates["stablecoin"] == stablecoin)
+        & candidates["qualifies"]
+    ]
+    series = [(str(v), str(s)) for v, s in zip(pool["venue"], pool["symbol"], strict=True)]
+    return sorted({*series, *picks})
+
+
 def choose_series(
     candidates: pd.DataFrame, currencies: Sequence[str], cfg: SelectionConfig
 ) -> pd.DataFrame:

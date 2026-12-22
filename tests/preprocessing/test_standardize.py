@@ -32,9 +32,11 @@ def candles(
     hour: int = 0,
     volume: float = 1.0,
     closes: list[float] | None = None,
+    year: int = 2026,
+    month: int = 11,
 ) -> pd.DataFrame:
     base, quote = symbol.split("/")
-    opened = [pd.Timestamp(2026, 11, d, hour, tz="UTC") for d in days]
+    opened = [pd.Timestamp(year, month, d, hour, tz="UTC") for d in days]
     closes = closes or [1.0 + 0.001 * i for i in range(len(days))]
     return pd.DataFrame(
         {
@@ -98,7 +100,7 @@ def test_history_cap_units_and_delisting_flags() -> None:
             candles("foxbit", "USDT/BRL", [1, 2]),
             candles("binance", "USDT/NGN", [29, 30]),
             candles("okx", "USDT/EUR", [1, 2]),
-            candles("okx", "USDT/GBP", [29, 30]),
+            candles("okx", "USDT/GBP", [2, 3], month=12),
         ]
     )
     out = (
@@ -111,6 +113,7 @@ def test_history_cap_units_and_delisting_flags() -> None:
     assert not out.loc[("foxbit", "USDT/BRL"), "volume_units_verified"]
     assert out.loc[("binance", "USDT/NGN"), "delisted"]  # nieaktywna w migawce rynków
     assert out.loc[("okx", "USDT/EUR"), "delisted"]  # seria zakończona przed końcem próby
+    assert not out.loc[("okx", "USDT/GBP"), "delisted"]
 
 
 def fx_raw(pair: str, dates: list[str], closes: list[float]) -> pd.DataFrame:
@@ -127,11 +130,22 @@ def fx_raw(pair: str, dates: list[str], closes: list[float]) -> pd.DataFrame:
     )
 
 
-def test_fx_snapshot_is_london_midnight_in_utc_with_dst() -> None:
+def test_fx_snapshot_is_utc_midnight_all_year() -> None:
     frame = fx_raw("USDTRY", ["2026-01-15", "2026-07-15"], [30.0, 31.0])
     out = standardize_fx(frame, FLAGS)
     assert out["snapshot_utc"].iloc[0] == pd.Timestamp("2026-01-15 00:00", tz="UTC")
-    assert out["snapshot_utc"].iloc[1] == pd.Timestamp("2026-07-14 23:00", tz="UTC")
+    assert out["snapshot_utc"].iloc[1] == pd.Timestamp("2026-07-15 00:00", tz="UTC")
+
+
+def test_fx_flags_round_trip_spikes_as_bad_ticks_but_not_level_shifts() -> None:
+    dates = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-12"]
+    spike = standardize_fx(fx_raw("USDZAR", dates, [18.0, 18.1, 14.9, 18.1, 18.2, 18.2]), FLAGS)
+    assert spike["bad_tick"].tolist() == [False, False, True, False, False, False]
+    shift = standardize_fx(
+        fx_raw("USDARS", dates, [100.0, 100.0, 150.0, 150.0, 151.0, 151.0]), FLAGS
+    )
+    assert shift["jump"].any()
+    assert not shift["bad_tick"].any()  # dewaluacja (zmiana poziomu) nie jest błędem
 
 
 def test_fx_flags_stale_quotes_and_jumps_and_dedupes() -> None:
@@ -168,7 +182,12 @@ def test_reference_names_flags_and_bluelytics_midpoint() -> None:
     frames["fear_greed"] = pd.DataFrame(
         {"date": pd.to_datetime(["2026-01-05"]), "value": [30.0], "available_at_utc": avail}
     )
+    frames["bis_policy_rates"] = pd.DataFrame(
+        {"area": "TR", "date": pd.to_datetime(["2026-01-05"]), "value": [38.0],
+         "available_at_utc": avail}
+    )  # fmt: skip
     out = standardize_reference(frames, FLAGS).set_index(["name", "date"])
+    assert out.loc[("bis_tr", pd.Timestamp("2026-01-05")), "value"] == 38.0
     assert out.loc[("fear_greed_index", pd.Timestamp("2026-01-05")), "value"] == 30.0
     assert out.loc[("bluelytics_blue", pd.Timestamp("2026-01-05")), "value"] == 1050.0
     assert out.loc[("yahoo_market_brent", pd.Timestamp("2026-01-06")), "jump"]
@@ -178,6 +197,7 @@ def test_reference_names_flags_and_bluelytics_midpoint() -> None:
         "fred_vixcls",
         "bluelytics_blue",
         "fear_greed_index",
+        "bis_tr",
     }
 
 

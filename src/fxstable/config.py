@@ -3,13 +3,14 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fxstable.features.settings import FeaturesConfig
 from fxstable.preprocessing.settings import PreprocessConfig
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,8 @@ DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
 DEFAULT_CATALOG_DIR = PROJECT_ROOT / "data" / "catalog"
 DEFAULT_PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 DEFAULT_REPORTS_DIR = PROJECT_ROOT / "reports" / "preprocessing"
+DEFAULT_FEATURES_DIR = PROJECT_ROOT / "data" / "features"
+DEFAULT_FEATURES_REPORTS_DIR = PROJECT_ROOT / "reports" / "features"
 
 
 class _Strict(BaseModel):
@@ -37,6 +40,42 @@ class Sample(_Strict):
         if self.start > self.end:
             raise ValueError("sample.start musi być nie późniejszy niż sample.end")
         return self
+
+
+class Split(_Strict):
+    """Podział czasu modeli: trening początkowy, test walk-forward, potem test poza próbą (OOS).
+
+    Test walk-forward trwa od dnia po `initial_train_end` do dnia przed `oos_start`. OOS nie
+    wpływa na uczenie, strojenie ani wybór giełd (silver liczy statystyki selekcji do dnia
+    przed `oos_start`).
+
+    `prospective_start` (opcjonalny) to pierwszy dzień danych nietkniętych: leżą w raw, ale poza
+    próbą (`sample.end` < `prospective_start`), więc nie wchodzą do silver ani gold. Służą do
+    jednorazowego testu prospektywnego po zablokowaniu protokołu.
+    """
+
+    initial_train_end: date
+    oos_start: date
+    prospective_start: date | None = None
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.initial_train_end >= self.oos_start:
+            raise ValueError("split.initial_train_end musi być wcześniejszy niż split.oos_start")
+        return self
+
+
+class CurrencyRules(_Strict):
+    """Kryteria wejścia waluty do zakresu potwierdzającego; liczone tylko na okresie treningowym.
+
+    Szum pomiarowy notowań (ujemna autokorelacja zwrotów, VR(5) poniżej 1) tworzy mechaniczną
+    zależność między premią a celem, więc takie waluty zostają poza zakresami z `apply_to`.
+    """
+
+    apply_to: list[str] = Field(min_length=1)  # nazwy zakresów z features.scopes
+    min_train_rows: int = Field(ge=1)  # wiersze próby wspólnej A i B do split.initial_train_end
+    min_ar1: float  # dolny próg AR(1) zwrotu dziennego (winsoryzowanego 1%)
+    min_vr5: float = Field(gt=0)  # dolny próg współczynnika wariancji VR(5)
 
 
 class IngestConfig(_Strict):
@@ -80,10 +119,28 @@ class BluelyticsConfig(_Strict):
 class DefiLlamaConfig(_Strict):
     base_url: str
     symbols: list[str] = Field(min_length=1)
+    chains: list[
+        str
+    ] = []  # łańcuchy (np. Tron, Ethereum): podaż symboli z chain_symbols na łańcuchu
+    chain_symbols: list[str] = ["USDT"]
 
 
 class FearGreedConfig(_Strict):
     url: str
+
+
+class BisConfig(_Strict):
+    """Dzienne stopy polityki banków centralnych z BIS (SDMX, CSV): podstawa cechy carry."""
+
+    base_url: str
+    dataflow: str  # agencja/identyfikator/wersja, np. BIS/WS_CBPOL/1.0
+    areas: list[str] = Field(min_length=1)  # kody ISO-2 obszarów (US obowiązkowe: stopa bazowa)
+
+    @model_validator(mode="after")
+    def _has_us_benchmark(self) -> Self:
+        if "US" not in self.areas:
+            raise ValueError("bis.areas: wymagane US (stopa odniesienia dla carry)")
+        return self
 
 
 class FredSeriesConfig(_Strict):
@@ -96,9 +153,9 @@ class FredConfig(_Strict):
     series: dict[str, FredSeriesConfig] = Field(min_length=1)
 
 
-# Sekcje warstwy gold (features, evaluation, model, mlflow) dojdą w kolejnym kroku;
-# ich szkic jest w params.yaml (zakomentowany).
-NON_INGEST_SECTIONS = {"sample", "preprocess"}
+# Sekcje warstw przetwarzania nie wchodzą do skrótu konfiguracji ingestii.
+# Modelowanie (evaluation, model, mlflow) dojdzie w kolejnym kroku; szkic jest w params.yaml.
+NON_INGEST_SECTIONS = {"sample", "split", "currency_rules", "preprocess", "features"}
 
 
 class Settings(_Strict):
@@ -110,8 +167,12 @@ class Settings(_Strict):
     defillama: DefiLlamaConfig
     fear_greed: FearGreedConfig
     fred: FredConfig
+    bis: BisConfig
     sample: Sample
+    split: Split
+    currency_rules: CurrencyRules
     preprocess: PreprocessConfig
+    features: FeaturesConfig
 
     @model_validator(mode="after")
     def _preprocess_matches_ingestion(self) -> Self:
@@ -126,6 +187,30 @@ class Settings(_Strict):
                 )
             if currency not in self.ccxt.currencies:
                 raise ValueError(f"preprocess.currencies: {currency} nie ma w ccxt.currencies")
+        feat = self.features
+        outside = sorted(set(feat.currencies) - set(prep.currencies))
+        if outside:
+            raise ValueError(f"features.scopes: waluty spoza preprocess.currencies: {outside}")
+        if set(feat.target_series) - set(prep.currencies):
+            raise ValueError("features.target_series: waluty spoza preprocess.currencies")
+        unknown_scopes = sorted(set(self.currency_rules.apply_to) - set(feat.scopes))
+        if unknown_scopes:
+            raise ValueError(
+                f"currency_rules.apply_to: zakresy spoza features.scopes: {unknown_scopes}"
+            )
+        confirmatory = {
+            c for name in self.currency_rules.apply_to for c in feat.scopes[name].currencies
+        }
+        unaudited = sorted(confirmatory - set(prep.audited_currencies))
+        if unaudited:
+            raise ValueError(
+                f"zakresy z currency_rules.apply_to: waluty bez audytu pory notowań: {unaudited}"
+            )
+        split = self.split
+        if split.prospective_start is not None and split.prospective_start <= self.sample.end:
+            raise ValueError("split.prospective_start musi być po sample.end (dane nietknięte)")
+        if not self.sample.start < split.initial_train_end < split.oos_start <= self.sample.end:
+            raise ValueError("split musi mieścić się w oknie sample (start < train < oos <= end)")
         refs = (prep.aux.usd_leg, prep.aux.btc, prep.aux.usdc_usdt)
         unknown = sorted({ref.venue for ref in refs} - set(self.ccxt.venues))
         if unknown:
@@ -142,6 +227,24 @@ class Settings(_Strict):
         if unknown:
             raise ValueError(f"Giełdy spoza params.yaml: {unknown}")
         return names
+
+    @property
+    def selection_end(self) -> date:
+        """Ostatni dzień statystyk selekcji giełd: dzień przed OOS (OOS nie wpływa na wybór)."""
+        return self.split.oos_start - timedelta(days=1)
+
+    def silver_fingerprint(self) -> str:
+        """Skrót tego, co wyznacza wynik silver: okno próby, początek OOS i sekcja preprocess.
+
+        Raport zapisany z innym skrótem jest nieaktualny (zmiana okna też go zmienia).
+        """
+        parts = (
+            self.sample.model_dump_json(),
+            str(self.split.oos_start),
+            self.preprocess.fingerprint(),
+        )
+        canonical = "|".join(parts)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
     def fingerprint(self) -> str:
         """Skrót konfiguracji pobierania: ten sam skrót = ta sama konfiguracja ingestii.

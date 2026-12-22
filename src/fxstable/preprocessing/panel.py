@@ -2,10 +2,11 @@
 
 Konwencja czasu: decyzja w dniu roboczym d zapada o 00:00 UTC (origin_utc). Z każdego źródła
 bierzemy ostatnią obserwację z available_at_utc <= origin_utc (dla serii krypto minus
-crypto_extra_lag_days). Kurs FX z daty d jest znany w momencie decyzji z konstrukcji: wartość
-dzienna Yahoo odpowiada cenie z początku doby londyńskiej (00:00 do 01:00), a świeca krypto z
-dnia d-1 zamyka się o 00:00 UTC. Cele prognozy (y_h = log(fx[d+h] / fx[d])) liczy się dopiero
-w warstwie gold, w krokach wierszowych tego panelu (dni robocze).
+crypto_extra_lag_days). Kurs FX z daty d jest znany w momencie decyzji z konstrukcji: close
+dzienny Yahoo odpowiada cenie godzinowej o 00:00 UTC przez cały rok (audyt godzinowy: offset 0 h
+w zimie i +1 h od północy Londynu w lecie), a świeca krypto z dnia d-1 zamyka się o 00:00 UTC.
+Cele prognozy (y_h = log(fx[d+h] / fx[d])) liczy się dopiero w warstwie gold, w krokach
+wierszowych tego panelu (dni robocze).
 
 Panel niczego nie przycina: zaczyna się od pierwszego kursu waluty, a zmienne krypto są NaN
 (has_crypto = False) do pierwszej dostępnej świecy. O próbie (start, warmup, wspólne wiersze
@@ -15,10 +16,11 @@ np. bluelytics_blue (kurs równoległy ARS) i fear_greed_index.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 
 from fxstable.preprocessing.standardize import NS_UTC
@@ -80,6 +82,51 @@ def _candles(crypto: pd.DataFrame, venue: str, symbol: str) -> pd.DataFrame:
     return crypto[(crypto["venue"] == venue) & (crypto["symbol"] == symbol)]
 
 
+def _consensus(
+    panel: pd.DataFrame,
+    crypto: pd.DataFrame,
+    venues: Sequence[tuple[str, str]],
+    settings: PreprocessConfig,
+    cutoff: pd.Timestamp | None,
+) -> pd.DataFrame:
+    """Mediana cen z giełd (as-of, z limitem wieku) oraz rozproszenie cen między giełdami.
+
+    Zwraca cr_cons_close (mediana, NaN gdy świeżych giełd < min_venues), cr_cons_n i
+    cr_cons_disp (odchylenie standardowe logarytmów cen; NaN przy mniej niż dwóch giełdach).
+    """
+    base = panel[["origin_utc", "date"]]
+    limit = age_limit("cr_lc", settings.max_age_days)
+    closes: dict[str, pd.Series] = {}
+    for i, (venue, symbol) in enumerate(venues):
+        if _candles(crypto, venue, symbol).empty:
+            continue
+        prefix = f"cv{i}"
+        columns = {"close": f"{prefix}_close"}
+        merged = _asof(
+            base,
+            _candles(crypto, venue, symbol),
+            prefix,
+            columns,
+            lag_days=settings.crypto_extra_lag_days,
+            cutoff=cutoff,
+        )
+        merged = _mask_stale(merged, prefix, columns, limit)
+        closes[prefix] = merged.set_index("date")[f"{prefix}_close"]
+    prices = pd.DataFrame(closes, columns=list(closes)).reindex(panel["date"])
+    prices = prices.where(prices > 0)
+    n = prices.notna().sum(axis=1)
+    enough = n >= settings.consensus.min_venues
+    logs = prices.transform(np.log)
+    return pd.DataFrame(
+        {
+            "cr_cons_close": prices.median(axis=1).where(enough).to_numpy(),
+            "cr_cons_n": n.to_numpy(dtype=float),
+            "cr_cons_disp": logs.std(axis=1, ddof=0).where(enough & (n >= 2)).to_numpy(),
+        },
+        index=panel.index,
+    )
+
+
 def build_currency_panel(
     *,
     currency: str,
@@ -92,17 +139,26 @@ def build_currency_panel(
     settings: PreprocessConfig,
     last_day: date,
     cutoff: pd.Timestamp | None = None,
+    consensus: Sequence[tuple[str, str]] = (),
 ) -> pd.DataFrame:
     """Panel jednej waluty. cutoff (opcjonalny) odcina wszystko, co nowsze: do testu wycieku."""
-    quotes = fx[fx["pair"] == pair].set_index("date")
+    quotes = fx[(fx["pair"] == pair) & ~fx["bad_tick"]].set_index("date").sort_index()
     days = pd.bdate_range(quotes.index.min(), last_day)
     panel = pd.DataFrame({"currency": currency, "date": days})
     panel["origin_utc"] = panel["date"].dt.tz_localize("UTC").astype(NS_UTC)
     if cutoff is not None:
         panel = panel[panel["origin_utc"] <= cutoff].reset_index(drop=True)
 
-    for column in ("close", "high", "low"):
-        panel["fx" if column == "close" else f"fx_{column}"] = panel["date"].map(quotes[column])
+    panel["fx"] = panel["date"].map(quotes["close"])
+    # Yahoo: close z dnia d to notowanie z początku dnia (open == close w ok. 70% dni), a high i
+    # low obejmują cały dzień d, czyli czas PO decyzji. Do panelu trafia więc zakres ostatniego
+    # zakończonego dnia (poprzedni bar), żeby cechy zmienności nie znały przyszłości.
+    # Audyt godzinowy (fxstable audit fx-timing) potwierdza, że okno high/low zaczyna się najpóźniej
+    # o północy tylko dla walut z audited_currencies. Dla pozostałych (iliquidne pary Yahoo)
+    # okno jest nieustalone i mogłoby sięgać po migawkę, więc zakres jest opóźniony o dzień więcej.
+    bars_back = 1 if currency in settings.audited_currencies else 2
+    panel["fx_prev_high"] = panel["date"].map(quotes["high"].shift(bars_back))
+    panel["fx_prev_low"] = panel["date"].map(quotes["low"].shift(bars_back))
     panel["fx_snapshot_utc"] = panel["date"].map(quotes["snapshot_utc"])
     for flag in ("stale_quote", "jump"):
         panel[f"fx_{flag}"] = panel["date"].map(quotes[flag]).fillna(False).astype(bool)
@@ -125,6 +181,9 @@ def build_currency_panel(
             panel, _candles(crypto, venue, symbol), prefix, columns, lag_days=lag, cutoff=cutoff
         )
         panel = _mask_stale(panel, prefix, columns, age_limit(prefix, settings.max_age_days))
+
+    if consensus:
+        panel = panel.join(_consensus(panel, crypto, consensus, settings, cutoff))
 
     for name in sorted(reference["name"].unique()) if not reference.empty else []:
         part = reference[reference["name"] == name]

@@ -66,16 +66,16 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
     now_utc = now.astimezone(UTC)
     ids: dict[str, str] = {}  # pamięć podręczna symbol -> id (zadania tej grupy idą kolejno)
 
-    def job(series: str) -> Job:
+    def job(series: str, symbol: str | None, chain: str = "all") -> Job:
         def fetch(since: datetime | None) -> FetchOutput:
             params: dict[str, str] | None = None
-            if series != TOTAL:
-                if series not in ids:
-                    ids[series] = resolve_stablecoin_id(
-                        fetch_json(f"{base}/stablecoins", {"includePrices": "false"}), series
+            if symbol is not None:
+                if symbol not in ids:
+                    ids[symbol] = resolve_stablecoin_id(
+                        fetch_json(f"{base}/stablecoins", {"includePrices": "false"}), symbol
                     )
-                params = {"stablecoin": ids[series]}
-            payload = fetch_json(f"{base}/stablecoincharts/all", params)
+                params = {"stablecoin": ids[symbol]}
+            payload = fetch_json(f"{base}/stablecoincharts/{chain}", params)
             kept, dropped = keep_available(parse_chart(series, payload), now_utc)
             return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
 
@@ -83,5 +83,8 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
             "defillama", "defillama", series, DEFILLAMA_STABLECOINS, {"series": series}, fetch
         )
 
-    series_list = [TOTAL, *settings.defillama.symbols]
-    return PlanResult([job(s) for s in series_list], {})
+    cfg = settings.defillama
+    jobs = [job(TOTAL, None), *(job(s, s) for s in cfg.symbols)]
+    for chain in cfg.chains:  # podaż na łańcuchu: seria USDT_TRON itd.
+        jobs += [job(f"{s}_{chain.upper()}", s, chain) for s in cfg.chain_symbols]
+    return PlanResult(jobs, {})

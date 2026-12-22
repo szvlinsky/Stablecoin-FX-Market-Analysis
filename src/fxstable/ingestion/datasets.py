@@ -137,6 +137,20 @@ FRED = Dataset(
     time_col="date",
 )
 
+BIS_POLICY_RATES = Dataset(
+    name="bis_policy_rates",
+    columns=(
+        *_string("area"),
+        Column("date", "date"),
+        *_float("value"),
+        Column("available_at_utc", "timestamp"),
+    ),
+    key=("area", "date"),
+    values=("value",),
+    partition=("area",),
+    time_col="date",
+)
+
 FEAR_GREED = Dataset(
     name="fear_greed",
     columns=(
@@ -159,4 +173,5 @@ ALL_DATASETS = (
     DEFILLAMA_STABLECOINS,
     FRED,
     FEAR_GREED,
+    BIS_POLICY_RATES,
 )

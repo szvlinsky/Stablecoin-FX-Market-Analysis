@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import date
 
 import ccxt
 import pytest
@@ -56,6 +57,31 @@ def test_fingerprint_is_stable_and_sensitive_to_changes(
     assert make_settings(ccxt={"currencies": ["TRY"]}).fingerprint() != first
 
 
+def test_silver_fingerprint_reacts_to_sample_and_preprocess(
+    make_settings: Callable[..., Settings],
+) -> None:
+    base = make_settings().silver_fingerprint()
+    assert make_settings().silver_fingerprint() == base
+    assert make_settings(sample={"end": "2026-01-29"}).silver_fingerprint() != base
+    assert make_settings(preprocess={"max_age_days": {"ccxt": 2}}).silver_fingerprint() != base
+    # sekcja features nie zmienia wyniku silver
+    assert make_settings(features={"lags": [1]}).silver_fingerprint() == base
+
+
+def test_split_must_be_ordered_and_fit_the_sample(make_settings: Callable[..., Settings]) -> None:
+    with pytest.raises(ValidationError, match="split"):
+        make_settings(split={"initial_train_end": "2026-01-20", "oos_start": "2026-01-20"})
+    with pytest.raises(ValidationError, match="split"):
+        make_settings(split={"oos_start": "2026-02-10"})  # po końcu próby
+
+
+def test_selection_window_ends_the_day_before_oos(make_settings: Callable[..., Settings]) -> None:
+    assert make_settings().selection_end == date(2026, 1, 19)
+    assert make_settings(split={"oos_start": "2026-01-22"}).selection_end == date(2026, 1, 21)
+    base = make_settings().silver_fingerprint()
+    assert make_settings(split={"oos_start": "2026-01-22"}).silver_fingerprint() != base
+
+
 def test_repository_params_file_is_valid() -> None:
     """Pilnuje, żeby params.yaml z repo zawsze przechodził walidację (także w CI)."""
     settings = load_settings()
@@ -70,3 +96,25 @@ def test_repository_venue_ids_exist_in_ccxt() -> None:
     """Wyłapuje literówki i nieistniejące id giełd offline, bez pytania sieci."""
     unknown = sorted(set(load_settings().ccxt.venues) - set(ccxt.exchanges))
     assert not unknown, f"Nieznane id giełd w params.yaml: {unknown}"
+
+
+def test_currency_rules_must_point_at_existing_scopes(
+    make_settings: Callable[..., Settings],
+) -> None:
+    with pytest.raises(ValidationError, match="currency_rules"):
+        make_settings(currency_rules={"apply_to": ["nieistniejacy"]})
+
+
+def test_confirmatory_scopes_require_audited_currencies(
+    make_settings: Callable[..., Settings],
+) -> None:
+    with pytest.raises(ValidationError, match="bez audytu"):
+        make_settings(preprocess={"audited_currencies": []})
+    with pytest.raises(ValidationError, match="audited_currencies"):
+        make_settings(preprocess={"audited_currencies": ["TRY", "XXX"]})
+
+
+def test_prospective_start_must_follow_the_sample(make_settings: Callable[..., Settings]) -> None:
+    make_settings(split={"prospective_start": "2026-02-01"})
+    with pytest.raises(ValidationError, match="prospective_start"):
+        make_settings(split={"prospective_start": "2026-01-30"})  # = sample.end

@@ -61,6 +61,10 @@ yahoo_market:
     COPPER: HG=F # miedź (globalny popyt przemysłowy)
     SOYBEAN: ZS=F # soja (BRL, ARS)
     COFFEE: KC=F # kawa (BRL, COP)
+    SPX: ^GSPC # S&P 500 (globalny apetyt na ryzyko)
+    MOVE: ^MOVE # zmienność stóp USA (ICE BofA MOVE), obok VIX
+    EEM: EEM # akcje rynków wschodzących (iShares MSCI EM), proxy przepływów do EM
+    EMB: EMB # obligacje rządowe EM w USD (iShares JPM USD EM Bond), proxy premii za ryzyko EM
 
 fear_greed:
   url: https://api.alternative.me/fng/ # Crypto Fear & Greed Index (dzienny, od 2018)
@@ -71,6 +75,15 @@ bluelytics:
 defillama:
   base_url: https://stablecoins.llama.fi
   symbols: [USDT, USDC, DAI]  # plus seria "total" (cała kapitalizacja stablecoinów)
+  chains: [Tron, Ethereum] # podaż USDT na łańcuchu: Tron to główny kanał dla rynków wschodzących
+
+bis:
+  # Stopy polityki banków centralnych (BIS Data Portal, SDMX-CSV). Podstawa cechy carry
+  # (stopa lokalna minus USA): główny czynnik kursów EM w literaturze (Lustig i in. 2011;
+  # Menkhoff i in. 2012). Dataflow i adres do weryfikacji przy pierwszym pobraniu.
+  base_url: https://stats.bis.org/api/v2
+  dataflow: BIS/WS_CBPOL/1.0
+  areas: [US, TR, BR, AR, MX, CO, PL, KR, ID]  # BIS nie publikuje UA ani KZ (404)
 
 fred:
   base_url: https://api.stlouisfed.org/fred
@@ -85,26 +98,61 @@ fred:
     DTWEXEMEGS: {lag_days: 8} # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
     DCOILBRENTEU: {lag_days: 9} # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
 
+# ======================================================================================
 # Okno badania: wspólne dla silver i gold, zamrożone (nigdy z zegara systemowego)
+# ======================================================================================
 sample:
   start: "2020-01-01"
   end: "2026-11-30"
 
-# Dołączanie as-of, flagi bez poprawiania wartości, kontrakty tabel i niezmienniki.
+# Podział czasu modeli (fxstable.modeling.data): test walk-forward od dnia po initial_train_end do
+# dnia przed oos_start, potem test poza próbą (OOS, model zamrożony). OOS nigdy nie trafia do
+# uczenia, strojenia ani selekcji giełd (statystyki selekcji kończą się dzień przed oos_start).
+# Zbiór gold od podziału nie zależy; jego zmiana nie odtwarza gold, tylko select i silver.
+split:
+  initial_train_end: "2024-12-31"
+  oos_start: "2026-07-01"
+  # Dane po sample.end (są już w raw) nie były analizowane: to zbiór prospektywny, używany raz,
+  # dopiero po zablokowaniu protokołu (tag git + params + dvc.lock). Gold ich nie zawiera.
+  prospective_start: "2026-12-01"
+
+# Kryteria wejścia walut do zakresów potwierdzających (apply_to); liczone tylko na okresie
+# treningowym (do split.initial_train_end), sprawdzane w notebooku 02 i przez `fxstable audit data`.
+# Waluty spoza kryteriów zostają w zakresach eksploracyjnych (ars, extended), a nie są usuwane.
+currency_rules:
+  apply_to: [pooled]
+  min_train_rows: 400 # wiersze próby wspólnej A i B (ok. 1,6 roku z danymi krypto)
+  min_ar1: -0.15 # AR(1) zwrotu dziennego (winsoryzowanego 1%); niżej = szum pomiarowy notowań
+  min_vr5: 0.8 # VR(5) = var(zwrot 5-dniowy) / (5 var(zwrot dzienny)); niżej = szum pomiarowy
+
+# ======================================================================================
+# Silver (fxstable preprocess): dane i czas, bez decyzji modelowych. Stałe, bez przełączników:
+# dołączanie as-of, flagi bez poprawiania wartości, kontrakty tabel i niezmienniki.
+# ======================================================================================
 preprocess:
   currencies: [TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, NGN, KRW, IDR, KZT]
   crypto_extra_lag_days: 0 # 1 = wariant ścisły (test wrażliwości na czas decyzji)
-  selection: # wybór giełdy głównej i dodatkowej (statystyki z okna sample)
+  # Waluty z potwierdzoną porą migawki i oknem high/low Yahoo (`fxstable audit fx-timing`, kolumna
+  # verified: mediana różnicy close dzienny vs godzinowy o 00:00 UTC <= 10 bp, okno od północy).
+  # Reszta (COP, IDR, UAH, KZT: iliquidne pary, notowania godzinowe niezgodne z dziennymi) ma zakres
+  # FX opóźniony o dodatkowy dzień; zakresy potwierdzające wymagają waluty z tej listy.
+  audited_currencies: [TRY, BRL, MXN, PLN, ARS, KRW]
+  selection: # wybór giełdy głównej i dodatkowej (statystyki z okna sample do dnia przed split.oos_start)
     stablecoin: USDT
     min_history_days: 180
     max_missing_share: 0.15
     max_zero_volume_share: 0.10
     min_median_volume: 20000 # mediana dziennego wolumenu (jednostki USDT, ok. USD)
     require_utc_open: false # false: as-of obsługuje doby inne niż UTC (Bitso, Bithumb)
-    manual: {} # np. ZAR: {primary: {venue: binance, symbol: USDT/ZAR}}
+    manual: # nadpisania reguły; PLN: Binance USDT/PLN wycofany (ostatnia świeca 2026-07-01), więc OOS
+      PLN: #   miałby 3 wiersze z premią; WhiteBit i Bybit są aktywne (decyzja badawcza)
+        primary: {venue: whitebit, symbol: USDT/PLN}
+        secondary: {venue: bybit, symbol: USDT/PLN}
   flags:
     max_gap_days: 14 # dłuższa luka dzieli serię na segmenty
     jump_log: {crypto: 0.15, fx: 0.05, market: 0.10} # progi flagi skoku (|log-zwrot|)
+  consensus: # cena konsensusowa: mediana USDT/waluta z giełd spełniających reguły selekcji
+    min_venues: 2 # mniej świeżych giełd w dniu = brak wartości (nie udajemy konsensusu z jednej)
   aux: # serie pomocnicze dołączane do każdego panelu
     usd_leg: {venue: bitfinex, symbol: USDT/USD}
     btc: {venue: binance, symbol: BTC/USDT}
@@ -116,39 +164,53 @@ preprocess:
     defillama: 7
     bluelytics: 14
     fear_greed: 3
+    bis: 400 # stopa zmienia się rzadko; limit chroni tylko przed zerwaną serią
 
-# features:
-#   horizons: [1, 5, 14, 21] # dni robocze (liczone w wierszach z obserwowanym kursem)
-#   scopes: # zakresy modeli; własny zakres = jeden wpis
-#     pooled: {currencies: [ARS, TRY, BRL, UAH, PLN, MXN, ZAR, IDR]}
-#     pooled_ex_ars: {currencies: [TRY, BRL, UAH, PLN, MXN, ZAR, IDR]}
-#     ars: {currencies: [ARS]}
-#   target_series: {ARS: parallel} # kurs równoległy (blue); pozostałe waluty: official (Yahoo)
-#   windows: [5, 21, 63] # lookback = max(okna), liczony automatycznie
-#   lags: [1, 2, 3, 5]
-#   stablecoin: USDT # do premii (USDC lokalnie dostępny za późno)
-#   groups: # zestawy cech jako grupy; model B = A + grupy stablecoinowe
-#     model_a: [base, risk, usd_macro, commodities, parallel]
-#     model_b: [model_a, premium, supply, peg, sentiment, weekend, cross_venue, range_vol]
-#   sample_rule: common # common = A i B na tych samych wierszach; all = analiza wrażliwości
-#
+# ======================================================================================
+# Gold (fxstable features): cechy i cele z panelu as-of. Niczego nie skaluje ani nie przycina:
+# to, co zależy od podziału trening/test, należy do modelowania. Stałe: operacje tylko wsteczne,
+# cele ważne tylko bez dziur w danych, cechy liczone na pełnej historii panelu.
+# ======================================================================================
+features:
+  horizons: [1, 5, 21] # cele zwrotu ln(L_{t+h}/L_t), h w dniach roboczych (wiersze z kursem)
+  vol_horizons: [5, 21] # cele zmienności: średni |zwrot dzienny| w t+1..t+h (h >= 2)
+  scopes: # zakresy modeli; gold liczy cechy dla sumy walut
+    # pooled (potwierdzający): waluty z audited_currencies spełniające currency_rules, bez ARS
+    # (osobny cel i reżim). Poza nim: UAH i KZT (pora notowań Yahoo nieustalona, wchodzą do
+    # pooled_wide), IDR (szum notowań), KRW i COP (za krótka historia krypto). Silver zachowuje
+    # wszystkie waluty; NGN (seria główna zakończona 2024-03-07) i ZAR nie wchodzą do żadnego zakresu.
+    pooled: {currencies: [TRY, BRL, MXN, PLN]}
+    pooled_wide: {currencies: [TRY, BRL, MXN, PLN, UAH, KZT]} # odporność: dawny zakres sześciu walut
+    ars: {currencies: [ARS]} # kurs równoległy (blue), inna ekonomia i synchronizacja
+    extended: {currencies: [ARS, TRY, BRL, UAH, MXN, PLN, KZT, IDR, COP, KRW]} # odporność
+  target_series: {ARS: parallel} # kurs blue; pozostałe waluty: official (Yahoo)
+  windows: {short: 5, medium: 21, long: 63} # lookback = max(okna, lags) + 1, liczony automatycznie
+  lags: [1, 2, 3, 5]
+  groups: # zestawy cech jako listy grup (zagnieżdżone: model_a musi zawierać się w model_b)
+    model_a: [base, risk, us_macro, global_risk, carry, commodities, parallel]
+    model_b: [
+      model_a, premium, premium_cons, supply, supply_chain, peg, range_vol, sentiment, weekend,
+      cross_venue,
+    ]
+    model_b_ext: [model_b, commodities_ext] # surowce rolne, tylko do wyszukiwania modelu
+
+# ======================================================================================
+# Modelowanie: SZKIC NA KOLEJNY KROK (zakomentowane, bo Settings ich jeszcze nie zna).
+# Daty podziału są w `split`.
+# ======================================================================================
 # evaluation:
-#   initial_train_end: 2024-12-31
-#   periods: # prognozy walk-forward ciągle; metryki osobno dla okresów
-#     test: [2025-01-01, 2025-12-31]
-#     simulation: [2026-01-01, 2026-11-30]
-#   refit_every: 21 # dni roboczych
+#   refit_every: 21 # dni roboczych; w okresie OOS model zamrożony, uczony do oos_start
 #
 # model:
 #   seed: 42
+#   target_clip_sigma: 5 # przycięcie etykiet treningowych (odchylenie z treningu); ocena na surowych
 #   xgboost: # wartości startowe; gdy tuning.n_trials > 0, Optuna je zastępuje
 #     {n_estimators: 150, max_depth: 3, learning_rate: 0.05, subsample: 0.8,
 #      colsample_bytree: 0.8, min_child_weight: 20, reg_lambda: 5}
 #   ridge: {alpha: 1.0}
-#   tuning: # Optuna: strojenie raz, na danych do initial_train_end, z walidacją czasową
-#     n_trials: 50 # 0 = bez strojenia (używane xgboost powyżej)
-#     inner_folds: 3 # rozszerzające się foldy z embargo równym horyzontowi
-#     sampler: tpe # tpe | random
+#   tuning: # Optuna: strojenie na danych do initial_train_end, walidacja czasowa z embargo = h
+#     n_trials: 50 # 0 = bez strojenia
+#     inner_folds: 3
 #     search_space: # int/float; log: true = skala logarytmiczna
 #       n_estimators: {type: int, low: 100, high: 600}
 #       max_depth: {type: int, low: 2, high: 6}

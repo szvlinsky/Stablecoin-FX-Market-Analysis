@@ -165,7 +165,7 @@ def test_full_pipeline_produces_panel_without_violations(raw_dir: Path, settings
     assert row["fred_vixcls_age_d"] >= 0
     for stage in ("select", "standardize", "panel"):
         report_json = json.loads((paths.reports_dir / f"{stage}.json").read_text("utf-8"))
-        assert report_json["config_fingerprint"] == settings.preprocess.fingerprint()
+        assert report_json["config_fingerprint"] == settings.silver_fingerprint()
 
 
 def test_raw_asof_hides_later_versions(raw_dir: Path) -> None:

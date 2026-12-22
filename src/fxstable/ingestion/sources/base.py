@@ -12,6 +12,9 @@ from fxstable.ingestion.datasets import Dataset
 JsonGetter = Callable[[str, Mapping[str, str] | None], Any]
 """get(url, params) -> zdekodowany JSON. Wstrzykiwany, więc testy nie dotykają sieci."""
 
+TextGetter = Callable[[str, Mapping[str, str] | None], str]
+"""get(url, params) -> treść odpowiedzi jako tekst (np. CSV)."""
+
 
 @dataclass(frozen=True)
 class FetchOutput:

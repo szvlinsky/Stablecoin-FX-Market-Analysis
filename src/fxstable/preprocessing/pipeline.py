@@ -14,7 +14,11 @@ from fxstable.config import Settings
 from fxstable.preprocessing.panel import age_limit, build_currency_panel
 from fxstable.preprocessing.rawview import has_dataset, read_latest
 from fxstable.preprocessing.schemas import conform
-from fxstable.preprocessing.selection import choose_series, evaluate_candidates
+from fxstable.preprocessing.selection import (
+    choose_series,
+    consensus_series,
+    evaluate_candidates,
+)
 from fxstable.preprocessing.series_stats import compute_series_stats
 from fxstable.preprocessing.standardize import (
     standardize_crypto,
@@ -29,7 +33,14 @@ from fxstable.preprocessing.validate import (
     raise_on,
 )
 
-REFERENCE_DATASETS = ("yahoo_market", "fred", "defillama_stablecoins", "bluelytics", "fear_greed")
+REFERENCE_DATASETS = (
+    "yahoo_market",
+    "fred",
+    "defillama_stablecoins",
+    "bluelytics",
+    "fear_greed",
+    "bis_policy_rates",
+)
 
 
 @dataclass(frozen=True)
@@ -57,7 +68,7 @@ def _json_default(value: Any) -> Any:
 
 def _write_report(report: dict[str, Any], paths: Paths, stage: str, settings: Settings) -> None:
     head = {
-        "config_fingerprint": settings.preprocess.fingerprint(),
+        "config_fingerprint": settings.silver_fingerprint(),
         "sample": [settings.sample.start, settings.sample.end],
         "raw_asof": paths.asof,
     }
@@ -84,7 +95,7 @@ def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
     if candles.empty:
         raise PreprocessingError("brak zbioru ccxt_ohlcv w raw: najpierw fxstable ingest")
     markets = read_latest(paths.raw_dir, "ccxt_markets", paths.asof)
-    stats = compute_series_stats(candles, markets, sample.start, sample.end)
+    stats = compute_series_stats(candles, markets, sample.start, settings.selection_end)
     candidates = evaluate_candidates(stats, cfg.selection)
     chosen = choose_series(candidates, cfg.currencies, cfg.selection)
 
@@ -158,7 +169,9 @@ def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
             }
             for rec in by_series.reset_index().to_dict("records")
         },
-        "fx": fx.groupby("pair")[["jump", "stale_quote", "nonpositive"]].sum().to_dict("index"),
+        "fx": fx.groupby("pair")[["jump", "stale_quote", "nonpositive", "bad_tick"]]
+        .sum()
+        .to_dict("index"),
         "reference": (
             reference.groupby("name")[["jump", "nonpositive"]].sum().to_dict("index")
             if not reference.empty
@@ -177,6 +190,7 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
     fx = pd.read_parquet(paths.table("fx_daily"))
     reference = pd.read_parquet(paths.table("reference_daily"))
     selection = pd.read_parquet(paths.table("series_selection"))
+    candidates = pd.read_parquet(paths.table("series_candidates"))
 
     panels: list[pd.DataFrame] = []
     skipped: dict[str, str] = {}
@@ -195,12 +209,20 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
                 str(chosen.loc["secondary", "venue"]),
                 str(chosen.loc["secondary", "symbol"]),
             )
+        primary = (str(chosen.loc["primary", "venue"]), str(chosen.loc["primary", "symbol"]))
+        venues = consensus_series(
+            candidates,
+            [primary, *([secondary] if secondary else [])],
+            currency,
+            cfg.selection.stablecoin,
+        )
         panels.append(
             build_currency_panel(
                 currency=currency,
                 pair=pair,
-                primary=(str(chosen.loc["primary", "venue"]), str(chosen.loc["primary", "symbol"])),
+                primary=primary,
                 secondary=secondary,
+                consensus=venues,
                 fx=fx,
                 crypto=crypto,
                 reference=reference,
@@ -244,6 +266,11 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
         .mean()
         .round(4)
         .to_dict("index"),
+        "consensus_venues_median": {
+            c: float(g["cr_cons_n"].median()) for c, g in in_sample.groupby("currency")
+        }
+        if "cr_cons_n" in in_sample
+        else {},
         "age_days": age_stats.to_dict(),
         "masked_by_max_age": masked,
         "invariants": violations,

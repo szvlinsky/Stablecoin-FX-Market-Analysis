@@ -2,9 +2,12 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from fxstable.config import Settings
+from fxstable.features.settings import FeaturesConfig
 
 BASE: dict[str, Any] = {
     "ingest": {"history_start": "2026-01-01", "overlap_days": 3, "workers": 2},
@@ -28,9 +31,30 @@ BASE: dict[str, Any] = {
         "api_key_env": "FRED_API_KEY",
         "series": {"VIXCLS": {"lag_days": 2}},
     },
+    "bis": {
+        "base_url": "https://example.test/bis",
+        "dataflow": "BIS/WS_CBPOL/1.0",
+        "areas": ["US", "TR"],
+    },
     "sample": {"start": "2026-01-05", "end": "2026-01-30"},
+    "split": {"initial_train_end": "2026-01-14", "oos_start": "2026-01-20"},
+    "currency_rules": {
+        "apply_to": ["pooled"],
+        "min_train_rows": 5,
+        "min_ar1": -0.15,
+        "min_vr5": 0.8,
+    },
+    "features": {
+        "horizons": [1, 5],
+        "vol_horizons": [5],
+        "scopes": {"pooled": {"currencies": ["TRY"]}},
+        "lags": [1, 2],
+        "windows": {"short": 3, "medium": 5, "long": 10},
+        "groups": {"model_a": ["base"], "model_b": ["model_a", "premium"]},
+    },
     "preprocess": {
         "currencies": ["TRY"],
+        "audited_currencies": ["TRY"],
         "aux": {
             "usd_leg": {"venue": "alpha", "symbol": "USDT/USD"},
             "btc": {"venue": "alpha", "symbol": "BTC/USDT"},
@@ -58,3 +82,106 @@ def make_settings() -> Callable[..., Settings]:
         return Settings.model_validate(_merge(deepcopy(BASE), overrides))
 
     return make
+
+
+GROUPS = {
+    "model_a": ["base", "risk", "us_macro", "global_risk", "carry", "commodities", "parallel"],
+    "model_b": [
+        "model_a",
+        "premium",
+        "premium_cons",
+        "supply",
+        "supply_chain",
+        "peg",
+        "range_vol",
+        "sentiment",
+        "weekend",
+        "cross_venue",
+    ],
+}
+
+
+@pytest.fixture
+def make_config() -> Callable[..., FeaturesConfig]:
+    """Fabryka konfiguracji cech dopasowanej do syntetycznego panelu (okna 3, 5, 10)."""
+
+    def build(**overrides: object) -> FeaturesConfig:
+        raw: dict[str, object] = {
+            "horizons": [1, 5],
+            "vol_horizons": [5],
+            "scopes": {"pooled": {"currencies": ["ARS", "TRY"]}},
+            "lags": [1, 2, 3],
+            "windows": {"short": 3, "medium": 5, "long": 10},
+            "groups": GROUPS,
+        }
+        return FeaturesConfig.model_validate({**raw, **overrides})
+
+    return build
+
+
+@pytest.fixture
+def config(make_config: Callable[..., FeaturesConfig]) -> FeaturesConfig:
+    return make_config()
+
+
+@pytest.fixture
+def make_panel() -> Callable[..., pd.DataFrame]:
+    """Syntetyczny panel as-of: losowe błądzenia o stałym ziarnie, wszystkie kolumny silver."""
+
+    def build(
+        currencies: tuple[str, ...] = ("ARS", "TRY"), n: int = 80, end: str = "2026-01-30"
+    ) -> pd.DataFrame:
+        rng = np.random.default_rng(7)
+        dates = pd.bdate_range(end=end, periods=n)
+
+        def walk(start: float, vol: float = 0.01) -> pd.Series:
+            return pd.Series(start * np.exp(np.cumsum(rng.normal(0, vol, n))))
+
+        frames = []
+        for currency in currencies:
+            fx, cr = walk(1000.0), walk(1010.0)
+            usd = 1.0 + pd.Series(rng.normal(0, 0.001, n))
+            frame = pd.DataFrame(
+                {
+                    "currency": currency,
+                    "date": dates,
+                    "fx": fx,
+                    "fx_prev_high": fx * 1.01,
+                    "fx_prev_low": fx * 0.99,
+                    "cr_lc_close": cr,
+                    "cr_lc_high": cr * 1.01,
+                    "cr_lc_low": cr * 0.99,
+                    "cr2_close": cr * 1.001,
+                    "cr_usd_close": usd,
+                    "usdc_usdt_close": 1.0 + pd.Series(rng.normal(0, 0.0005, n)),
+                    "cr_cons_close": cr * (1 + pd.Series(rng.normal(0, 0.001, n))),
+                    "cr_cons_n": 3.0,
+                    "cr_cons_disp": 0.002 + pd.Series(rng.random(n)) * 0.001,
+                    "bluelytics_blue": fx * 1.3,
+                    "bluelytics_oficial": fx,
+                    "fred_vixcls": 15 + walk(1.0, 0.02),
+                    "fred_dgs10": 4 + walk(1.0, 0.003),
+                    "fred_dgs2": 4 + walk(1.0, 0.003),
+                    "fred_dff": 4.33,
+                    "fred_dtwexemegs": walk(130.0, 0.002),
+                    "yahoo_market_dxy": walk(104.0, 0.003),
+                    "yahoo_market_spx": walk(5000.0, 0.01),
+                    "yahoo_market_move": 90 + walk(1.0, 0.02),
+                    "yahoo_market_eem": walk(45.0, 0.01),
+                    "yahoo_market_emb": walk(90.0, 0.004),
+                    "bis_us": 4.33,
+                    "bis_tr": 45.0 + walk(1.0, 0.002),
+                    "bis_ar": 30.0,
+                    "fear_greed_index": 50 + 10 * pd.Series(rng.normal(size=n)),
+                }
+            )
+            for name in ("brent", "gold", "copper", "soybean", "coffee"):
+                frame[f"yahoo_market_{name}"] = walk(50.0)
+            for name in ("usdt", "usdc", "dai", "total"):
+                frame[f"defillama_{name}"] = walk(1e9, 0.003)
+            for name in ("tron", "ethereum"):
+                frame[f"defillama_usdt_{name}"] = frame["defillama_usdt"] * 0.4
+            frames.append(frame)
+        return pd.concat(frames, ignore_index=True)
+
+    return build
