@@ -30,18 +30,21 @@ def known_at(
     return pd.Series(found.to_numpy(float), index=moments)
 
 
-def mean_known_between(
+def median_known_between(
     values: pd.Series, start: pd.DatetimeIndex, end: pd.DatetimeIndex, max_age: pd.Timedelta
 ) -> pd.Series:
-    """Średnia wartości, które stały się znane w oknie [start, end]; w pustym oknie ostatnia znana.
+    """Mediana wartości, które stały się znane w oknie [start, end]; w pustym oknie ostatnia znana.
 
-    Dla świec godzinowych i okna kwotowania to średnia cen z pełnych godzin tego okna.
+    Dla świec godzinowych i okna kwotowania to mediana cen z pełnych godzin tego okna. Mediana, a
+    nie średnia, bo jedna pomyłkowa transakcja potrafi zawyżyć cenę kilkanaście razy (Bitso,
+    USDT/COP, 24.02.2023: 65 000 zamiast ok. 4 700).
     """
     ordered = values.dropna().sort_index()
-    moments = pd.DatetimeIndex(ordered.index)
-    total = np.r_[0.0, np.cumsum(ordered.to_numpy(float))]
+    prices, moments = ordered.to_numpy(float), pd.DatetimeIndex(ordered.index)
     first = moments.searchsorted(start, side="left")
     after = moments.searchsorted(end, side="right")
-    count = after - first
-    mean = pd.Series((total[after] - total[first]) / np.where(count > 0, count, np.nan), index=end)
-    return mean.where(count > 0, known_at(values, end, max_age))
+    typical = [
+        float(np.median(prices[i:j])) if j > i else np.nan
+        for i, j in zip(first, after, strict=True)
+    ]
+    return pd.Series(typical, index=end).where(after > first, known_at(values, end, max_age))

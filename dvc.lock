@@ -457,8 +457,8 @@ stages:
       size: 4101131
     - path: src/fxstable/features
       hash: md5
-      md5: cf691e96c4ee787dc49c8e920eaaf753.dir
-      size: 55064
+      md5: 791fa43c59de14dfe2877f53ba849f57.dir
+      size: 55238
       nfiles: 9
     params:
       params.yaml:
@@ -596,8 +596,8 @@ stages:
       size: 5522
     - path: src/fxstable/features
       hash: md5
-      md5: cf691e96c4ee787dc49c8e920eaaf753.dir
-      size: 55064
+      md5: 791fa43c59de14dfe2877f53ba849f57.dir
+      size: 55238
       nfiles: 9
     params:
       params.yaml:
@@ -643,8 +643,8 @@ stages:
     outs:
     - path: data/features/hypotheses/clock.parquet
       hash: md5
-      md5: 542d408ac1428251ea3e42944f071fba
-      size: 1828649
+      md5: 745ff07c06cce657e80e70991b596472
+      size: 1807845
     - path: data/features/hypotheses/monthly.parquet
       hash: md5
       md5: 631c4f78b286953bfb8366f7104bb6e3

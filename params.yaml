@@ -150,11 +150,11 @@ split:
   # Dane po sample.end (są już w raw) to zbiór prospektywny, używany raz, dopiero po zablokowaniu
   # protokołu (tag git + params + dvc.lock). Silver i gold ich nie zawierają. Panel dzienny nie był
   # na nich liczony; grudzień 2026 widzieliśmy w podsumowaniach testów Argentyny i Boliwii, więc
-  # dla tabel h2 i h3 niewidziane są dopiero dane od 2027-01-01.
+  # dla tabel overnight i official niewidziane są dopiero dane od 2027-01-01.
   prospective_start: "2026-12-01"
 
 # Kryteria wejścia walut do zakresów potwierdzających (apply_to); liczone tylko na okresie
-# treningowym (do split.initial_train_end), sprawdzane w notebooku 02 i przez `fxstable audit data`.
+# treningowym (do split.initial_train_end), sprawdza je `fxstable audit data`.
 # Waluty spoza kryteriów zostają w zakresach eksploracyjnych (ars, extended), a nie są usuwane.
 currency_rules:
   apply_to: [pooled]

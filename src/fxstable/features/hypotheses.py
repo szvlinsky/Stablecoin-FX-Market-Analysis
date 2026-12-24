@@ -22,7 +22,7 @@ import pandas as pd
 
 from fxstable.config import Settings
 from fxstable.features.dataset import FeaturePaths
-from fxstable.features.ops import excess, known_at, mean_known_between
+from fxstable.features.ops import excess, known_at, median_known_between
 from fxstable.features.registry import FeatureError
 from fxstable.features.settings import ClockTest, HypothesesConfig, MonthlyTest, OvernightTest
 
@@ -298,7 +298,7 @@ def clock_panel(
     """Ta sama premia USDT policzona dwa razy dla jednego źródła kursu.
 
     `by_date`: cena z końca doby UTC o tej samej dacie, czyli zwykłe złączenie po dacie. Powstaje
-    PO kwotowaniu kursu, więc zawiera część zmiany, którą ma prognozować. `in_window`: średnia cena
+    PO kwotowaniu kursu, więc zawiera część zmiany, którą ma prognozować. `in_window`: mediana cen
     z okna kwotowania. `target` to zmiana kursu do następnego notowania tego samego źródła.
     `quotes` ma kolumny date, rate, quoted_from_utc i quoted_to_utc; `daily` i `prices` to ceny USDT
     z indeksem = chwila dostępności.
@@ -309,7 +309,7 @@ def clock_panel(
     start, end = (pd.DatetimeIndex(out[name]) for name in columns[2:])
     at_midnight = known_at(daily, days.tz_localize("UTC") + DAY, pd.Timedelta(0))
     out["usdt_by_date"] = at_midnight.to_numpy()
-    out["usdt_in_window"] = mean_known_between(prices, start, end, MAX_PRICE_AGE).to_numpy()
+    out["usdt_in_window"] = median_known_between(prices, start, end, MAX_PRICE_AGE).to_numpy()
     rate = _pct_log(out["rate"])
     for name in ("by_date", "in_window"):
         out[f"premium_{name}"] = _pct_log(out[f"usdt_{name}"]) - rate

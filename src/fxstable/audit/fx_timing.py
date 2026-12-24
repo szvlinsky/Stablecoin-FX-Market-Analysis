@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.ops import mean_known_between
+from fxstable.features.ops import median_known_between
 
 TOL = pd.Timedelta(minutes=30)  # cena godzinowa "w chwili t": bar rozpoczęty w t (z tolerancją)
 DAY = pd.Timedelta(hours=24)
@@ -80,7 +80,7 @@ def snapshot_groups(
 def fixing_curve(
     fixings: pd.DataFrame, rate: pd.Series, shifts: Iterable[int] = range(-6, 7)
 ) -> pd.DataFrame:
-    """Kurs oficjalny wobec średniego kursu rynkowego z okna kwotowania przesuniętego o k godzin.
+    """Kurs oficjalny wobec mediany kursu rynkowego z okna kwotowania przesuniętego o k godzin.
 
     `fixings` ma kolumny rate, quoted_from_utc i quoted_to_utc, a `rate` to kurs godzinowy z
     indeksem = chwila, w której był znany. Minimum przy k = 0 potwierdza godziny kwotowania
@@ -90,7 +90,7 @@ def fixing_curve(
     rows = []
     for k in shifts:
         move = pd.Timedelta(hours=k)
-        market = mean_known_between(rate, start + move, end + move, pd.Timedelta(hours=2))
+        market = median_known_between(rate, start + move, end + move, pd.Timedelta(hours=2))
         diff = _bp(fixings["rate"].to_numpy(float), market.to_numpy(float))
         rows.append({"shift_h": k, "median_bp": diff.median(), "n": len(diff)})
     return pd.DataFrame(rows).set_index("shift_h")

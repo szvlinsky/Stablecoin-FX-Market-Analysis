@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fxstable.features.ops import excess, known_at, mean_known_between, safe_log
+from fxstable.features.ops import excess, known_at, median_known_between, safe_log
 
 HOUR = pd.Timedelta(hours=1)
 PRICES = pd.Series(
@@ -30,12 +30,19 @@ def test_known_at_uses_the_last_of_duplicated_moments_and_skips_missing() -> Non
     assert known_at(prices, moments("03:00")).tolist() == [5.0]
 
 
-def test_mean_between_covers_the_window_and_falls_back_to_the_last_known_price() -> None:
+def test_median_between_covers_the_window_and_falls_back_to_the_last_known_price() -> None:
     start, end = moments("02:00", "03:30", "07:30"), moments("03:30", "03:45", "07:45")
-    out = mean_known_between(PRICES, start, end, 2 * HOUR)
+    out = median_known_between(PRICES, start, end, 2 * HOUR)
     assert out.iloc[0] == pytest.approx(2.5)  # ceny znane o 2:00 i 3:00
     assert out.iloc[1] == 3.0  # w oknie nic nowego: ostatnia znana
     assert np.isnan(out.iloc[2])  # ostatnia cena ma już ponad 2 godziny
+
+
+def test_one_broken_trade_does_not_move_the_price_from_the_window() -> None:
+    broken = PRICES.copy()
+    broken.iloc[1] = 1e6
+    out = median_known_between(broken, moments("01:00"), moments("04:00"), HOUR)
+    assert out.iloc[0] == pytest.approx(3.5)  # mediana z 1, 1 000 000, 3 i 4
 
 
 def test_excess_compares_with_previous_values_only() -> None:
