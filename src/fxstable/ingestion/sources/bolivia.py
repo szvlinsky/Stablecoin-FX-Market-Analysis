@@ -2,7 +2,9 @@
 
 To jedyny znaleziony publiczny zapis historii P2P: zrzuty co kilkanaście minut od 08.2024.
 Kurs referencyjny banku centralnego istnieje od 1.12.2025, a od 29.06.2026 kurs oficjalny powstaje
-z transakcji rynkowych (rozporządzenie BCB 88/2026).
+z zakupów dolarów przez banki. Do 23.09.2026 była to średnia ważona transakcji z godzin 0:00-17:00
+ogłaszana o 20:00 (uchwała BCB 88/2026), od 24.09.2026 jest to mediana ważona transakcji od 17:01
+poprzedniego dnia do 17:00, ogłaszana o 23:30 (uchwała BCB 142/2026).
 """
 
 from __future__ import annotations
@@ -57,7 +59,7 @@ def parse_side(text: str, side: str) -> list[dict[str, Any]]:
 
 
 def parse_rate(text: str) -> list[dict[str, Any]]:
-    """Kurs na dzień d powstaje z transakcji dnia d-1 i jest znany z początkiem dnia d."""
+    """Kurs na dzień d powstaje z transakcji do 17:00 dnia d-1; znany najpóźniej o północy."""
     rows = []
     try:
         for record in csv.DictReader(io.StringIO(text)):

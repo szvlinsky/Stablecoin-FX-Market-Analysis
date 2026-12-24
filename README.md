@@ -143,6 +143,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
   waluty są poza zakresem potwierdzającym.
 - Giełdy nie udostępniają historii ogłoszeń P2P. Każde `ingest p2p` zapisuje stan z chwili pobrania, a dłuższe szeregi
   są tylko dla Boliwii (od sierpnia 2024 r.) i Argentyny (ostatni rok, dane Yadio).
+- Boliwia zmieniła definicję kursu oficjalnego 24 września 2026 r.: średnią ważoną transakcji zastąpiła mediana ważona.
 - BIS zakończył serię stopy Argentyny w lipcu 2025 r., więc carry dla ARS używa stopy depozytów 30-dniowych.
 - Godziny kwotowania kursów oficjalnych pochodzą z przepisów i są potwierdzone na danych, poza IDR: o 14:10 czasu
   Frankfurtu rynek w Dżakarcie jest już zamknięty, więc kurs EBC powstaje ze starszych cen.
