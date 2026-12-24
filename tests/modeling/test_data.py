@@ -60,6 +60,16 @@ def test_task_frame_drops_purged_rows_and_unknown_targets(featureset: FeatureSet
     assert len(featureset.task_frame(5, common=False)) >= len(task)
 
 
+def test_task_frame_gives_integer_moments_for_the_recursive_forecast(
+    featureset: FeatureSet,
+) -> None:
+    task = featureset.task_frame(5)
+    row = task.iloc[0]
+    assert task["origin"].dtype == task["resolved"].dtype == np.dtype(int)
+    assert row["origin"] == row["date"].toordinal() and row["resolved"] == row["t_end"].toordinal()
+    assert (task["resolved"] - task["origin"] >= 5).all()  # 5 dni roboczych to co najmniej 5 dni
+
+
 def test_target_kinds(featureset: FeatureSet) -> None:
     vol = featureset.task_frame(5, kind="volatility")
     assert (vol["target"] >= 0).all()

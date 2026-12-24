@@ -5,9 +5,10 @@ obsługują NaN natywnie), nazwy kolumn z liter, cyfr i `_` (LightGBM nie przyjm
 Ten moduł robi to, co łatwo zepsuć ręcznie i co powoduje wyciek informacji z przyszłości:
 
 * `FeatureSet.task_frame`: wiersze z znanym celem, podział `dev`/`oos`, bez wierszy `purged`
-  (cel zahacza o okres poza próbą), próba wspólna modeli A i B (`has_stablecoin`);
-* `walk_forward_folds`: foldy testu walk-forward i zamrożonego modelu OOS z czyszczeniem celów
-  (do uczenia tylko wiersze, których cel był rozstrzygnięty przed początkiem testu);
+  (cel zahacza o okres poza próbą), próba wspólna modeli A i B (`has_stablecoin`) oraz `origin`
+  i `resolved` (dni jako liczby całkowite), których wymaga `modeling.evaluation.recursive_forecast`;
+* `walk_forward_folds`: gotowe foldy (co `refit_every` dni i zamrożony OOS) do pracy z dowolną
+  biblioteką. Wyniki końcowe liczy `recursive_forecast`: ta sama zasada czasu, jedna ścieżka oceny;
 * `FeatureSet.columns` / `group_of`: zestawy kolumn modeli i mapa cecha -> grupa (np. do
   sumowania wartości SHAP w grupy).
 """
@@ -27,7 +28,11 @@ from fxstable.features.registry import FeatureError
 
 FEATURE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
 Kind = Literal["return", "classification", "volatility"]
-META = ["currency", "date", "t_end", "split", "lvl"]
+META = ["currency", "date", "t_end", "origin", "resolved", "split", "lvl"]
+
+
+def _ordinal(days: pd.Series) -> pd.Series:
+    return pd.Series([day.toordinal() for day in days], index=days.index, dtype=int)
 
 
 @dataclass(frozen=True)
@@ -52,9 +57,9 @@ class FeatureSet:
     ) -> pd.DataFrame:
         """Wiersze do uczenia i oceny dla jednego horyzontu.
 
-        Zwraca META (`currency`, `date`, `t_end`, `split`, `lvl`), kolumnę `target` i wszystkie
-        cechy. `target`: log-zwrot (`return`), 1/0 dla wzrostu/spadku (`classification`; zero
-        wypada) albo średni |zwrot| w oknie (`volatility`, tylko horyzonty z `vol_horizons`).
+        Zwraca kolumny META, kolumnę `target` i wszystkie cechy. `target`: log-zwrot (`return`),
+        1/0 dla wzrostu/spadku (`classification`; zero wypada) albo średni |zwrot| w oknie
+        (`volatility`, tylko horyzonty z `vol_horizons`).
         `common=True` zostawia próbę wspólną modeli A i B (`has_stablecoin`).
         Wiersze `purged` (cel zahacza o okres poza próbą) nie są zwracane nigdy.
         """
@@ -77,6 +82,7 @@ class FeatureSet:
             keep &= f["has_stablecoin"]
         out = f.loc[keep].copy()
         out["t_end"], out["split"], out["target"] = end[keep], split[keep], target[keep]
+        out["origin"], out["resolved"] = _ordinal(out["date"]), _ordinal(out["t_end"])
         return out[[*META, "target", *self.dictionary["cecha"]]]
 
     def coverage(self, horizon: int, *, kind: Kind = "return") -> pd.DataFrame:

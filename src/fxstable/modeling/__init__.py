@@ -1,1 +1,1 @@
-"""Modelowanie: dostęp do zbioru gold, foldy walidacji i (w kolejnych krokach) modele."""
+"""Modelowanie: dostęp do gold, modele, strojenie zagnieżdżone i jedna ścieżka oceny prognoz."""
