@@ -13,8 +13,8 @@ stages:
       size: 12301
     - path: src/fxstable/ingestion
       hash: md5
-      md5: 2f4be7d297964b332bbbf7d2f6565c9a.dir
-      size: 84486
+      md5: 208eef522fdbc851b92122ada750648d.dir
+      size: 84516
       nfiles: 24
     params:
       params.yaml:
@@ -238,8 +238,8 @@ stages:
       size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 6121a7195626f44a28aab15e111f8757.dir
-      size: 63575
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
       nfiles: 14
     params:
       params.yaml:
@@ -296,8 +296,8 @@ stages:
       size: 10714
     - path: reports/preprocessing/select.json
       hash: md5
-      md5: 916fb987182cfab87152127abf4e5738
-      size: 5981
+      md5: 44f653c0dcacc9f6997cdd5c3185f4cd
+      size: 5754
   standardize:
     cmd: uv run fxstable preprocess standardize
     deps:
@@ -312,8 +312,8 @@ stages:
       size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 6121a7195626f44a28aab15e111f8757.dir
-      size: 63575
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
       nfiles: 14
     params:
       params.yaml:
@@ -362,8 +362,8 @@ stages:
       size: 869631
     - path: reports/preprocessing/standardize.json
       hash: md5
-      md5: 12e4e09bbbfbed40fc67a08b7e64a1f3
-      size: 23571
+      md5: a82919fc52d616066b6bed140e42c6f8
+      size: 22497
   panel:
     cmd: uv run fxstable preprocess panel
     deps:
@@ -389,8 +389,8 @@ stages:
       size: 5522
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 6121a7195626f44a28aab15e111f8757.dir
-      size: 63575
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
       nfiles: 14
     params:
       params.yaml:
@@ -446,8 +446,8 @@ stages:
       size: 4101131
     - path: reports/preprocessing/panel.json
       hash: md5
-      md5: 09531493280044b3f85dea81955eb946
-      size: 12028
+      md5: 96894c104e009fa47f2ee8129224f849
+      size: 11489
   features:
     cmd: uv run fxstable features
     deps:
@@ -457,8 +457,8 @@ stages:
       size: 4101131
     - path: src/fxstable/features
       hash: md5
-      md5: 435b15612bef285512da27ba7b1ddeab.dir
-      size: 54913
+      md5: 44e1922a896b3c32db6af1ee6059bc76.dir
+      size: 54966
       nfiles: 9
     params:
       params.yaml:
@@ -553,12 +553,12 @@ stages:
       size: 6434530
     - path: data/features/dictionary.csv
       hash: md5
-      md5: a9684c5a87d91c6488b46d36f94efa6f
-      size: 14661
+      md5: d4ab801b75ce36378d4819940045e3ca
+      size: 14578
     - path: reports/features/features.json
       hash: md5
-      md5: dd164f8d7f46111b26c0b36a1d1b987f
-      size: 7192
+      md5: 024f3e446deffc1f4dcc342e13a0aeae
+      size: 6853
   hypotheses:
     cmd: uv run fxstable hypotheses
     deps:
@@ -596,8 +596,8 @@ stages:
       size: 5522
     - path: src/fxstable/features
       hash: md5
-      md5: 435b15612bef285512da27ba7b1ddeab.dir
-      size: 54913
+      md5: 44e1922a896b3c32db6af1ee6059bc76.dir
+      size: 54966
       nfiles: 9
     params:
       params.yaml:
@@ -659,5 +659,5 @@ stages:
       size: 1828649
     - path: reports/features/hypotheses.json
       hash: md5
-      md5: 6f6b84521b2196c847c7c7ff1d71afff
-      size: 1325
+      md5: bcd169da53e09b9e6b716d61cd55b509
+      size: 1263

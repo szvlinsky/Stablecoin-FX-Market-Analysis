@@ -89,7 +89,9 @@ def test_run_features_writes_dataset_dictionary_and_report(
     report = run_features(settings, paths)
     dataset = pd.read_parquet(paths.dataset)
     assert dataset["date"].min() >= pd.Timestamp(settings.sample.start)
-    assert paths.dictionary.exists()
+    # końce linii LF, bo skrót pliku w dvc.lock ma być ten sam na Windows i Linux
+    assert b"\r" not in paths.dictionary.read_bytes()
+    assert b"\r" not in (paths.reports_dir / "features.json").read_bytes()
     stored = json.loads((paths.reports_dir / "features.json").read_text("utf-8"))
     assert stored["features_fingerprint"] == settings.features.fingerprint()
     assert report["rows"] == {"TRY": len(dataset)}

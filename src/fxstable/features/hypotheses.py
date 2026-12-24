@@ -450,7 +450,6 @@ def run_hypotheses(settings: Settings, paths: FeaturePaths) -> dict[str, Any]:
         "h4_clock": _summary(tables["h4_clock"], "date", ["currency", "source"]),
     }
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
-    (paths.reports_dir / "hypotheses.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    (paths.reports_dir / "hypotheses.json").write_text(text, encoding="utf-8", newline="\n")
     return report

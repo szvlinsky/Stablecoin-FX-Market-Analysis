@@ -191,7 +191,9 @@ def test_full_pipeline_produces_panel_without_violations(raw_dir: Path, settings
     assert row["cr_lc_close"] == 113.0  # świeca z 13.01: ostatnia zamknięta o 00:00 UTC 14.01
     assert row["fred_vixcls_age_d"] >= 0
     for stage in ("select", "standardize", "panel"):
-        report_json = json.loads((paths.reports_dir / f"{stage}.json").read_text("utf-8"))
+        saved = (paths.reports_dir / f"{stage}.json").read_bytes()
+        assert b"\r" not in saved
+        report_json = json.loads(saved)
         assert report_json["config_fingerprint"] == settings.silver_fingerprint()
 
 

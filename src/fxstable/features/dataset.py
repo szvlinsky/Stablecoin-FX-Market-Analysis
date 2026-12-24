@@ -172,10 +172,9 @@ def run_features(settings: Settings, paths: FeaturePaths) -> dict[str, Any]:
     data, dictionary, infinite = build_dataset(panel, cfg, pd.Timestamp(settings.sample.start))
     paths.features_dir.mkdir(parents=True, exist_ok=True)
     data.to_parquet(paths.dataset, index=False)
-    dictionary.to_csv(paths.dictionary, index=False)
+    dictionary.to_csv(paths.dictionary, index=False, lineterminator="\n")
     report = build_report(data, dictionary, cfg, infinite)
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
-    (paths.reports_dir / "features.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    (paths.reports_dir / "features.json").write_text(text, encoding="utf-8", newline="\n")
     return report

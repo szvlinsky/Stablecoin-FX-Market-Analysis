@@ -96,7 +96,7 @@ def _write_report(report: dict[str, Any], paths: Paths, stage: str, settings: Se
     }
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
     text = json.dumps({**head, **report}, indent=2, ensure_ascii=False, default=_json_default)
-    (paths.reports_dir / f"{stage}.json").write_text(text, encoding="utf-8")
+    (paths.reports_dir / f"{stage}.json").write_text(text, encoding="utf-8", newline="\n")
 
 
 def _until(frame: pd.DataFrame, column: str, last_day: date) -> pd.DataFrame:

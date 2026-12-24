@@ -340,7 +340,8 @@ def test_stage_writes_tables_and_a_report(
         table.to_parquet(paths.processed_dir / f"{name}.parquet", index=False)
     report = hy.run_hypotheses(make_settings(), paths)
     assert {path.stem for path in paths.features_dir.glob("*.parquet")} == set(hy.TABLES)
-    assert json.loads((paths.reports_dir / "hypotheses.json").read_text("utf-8")) == report
+    saved = (paths.reports_dir / "hypotheses.json").read_bytes()
+    assert json.loads(saved) == report and b"\r" not in saved
     assert set(report["h1_monthly"]["groups"]) == {"3/closed", "3/brak", "6/closed", "6/brak"}
 
 
