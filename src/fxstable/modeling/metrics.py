@@ -1,4 +1,4 @@
-"""Metryki prognoz: RMSE względem błądzenia losowego i test Clarka-Westa (modele zagnieżdżone)."""
+"""Metryki prognoz: RMSE względem błądzenia losowego, test Clarka-Westa i korekta Holma."""
 
 from __future__ import annotations
 
@@ -43,3 +43,17 @@ def clark_west(
     daily = adjusted.groupby(dates.to_numpy()).mean().sort_index()
     t = newey_west_t(daily, lag)
     return t, 0.5 * math.erfc(t / math.sqrt(2)) if not math.isnan(t) else float("nan")
+
+
+def holm(p_values: pd.Series) -> pd.Series:
+    """Wartości p skorygowane o liczbę porównań w jednej rodzinie testów (Holm, 1979).
+
+    Przy dziewięciu testach bez żadnego efektu szansa na choć jedno p < 0,05 wynosi 37%. Po
+    korekcie ta szansa nie przekracza 5%, bez założeń o zależności między testami.
+    """
+    values = p_values.to_numpy(float)
+    order = np.argsort(values)
+    steps = values[order] * np.arange(len(values), 0, -1)
+    adjusted = np.empty(len(values))
+    adjusted[order] = np.minimum(np.maximum.accumulate(steps), 1.0)
+    return pd.Series(adjusted, index=p_values.index)

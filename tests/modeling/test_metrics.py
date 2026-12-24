@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fxstable.modeling.metrics import clark_west, newey_west_t, rmse, rmse_vs_rw
+from fxstable.modeling.metrics import clark_west, holm, newey_west_t, rmse, rmse_vs_rw
 
 
 def test_rmse_vs_rw_is_one_for_the_zero_forecast_and_below_one_for_a_better_one() -> None:
@@ -32,3 +32,10 @@ def test_clark_west_detects_real_signal_but_not_noise() -> None:
     assert t > 3 and p < 0.01
     t, p = clark_west(y, zero, pd.Series(rng.normal(scale=0.5, size=n)), dates, lag=0)
     assert p > 0.05
+
+
+def test_holm_multiplies_ordered_p_values_and_never_lets_them_decrease() -> None:
+    adjusted = holm(pd.Series([0.04, 0.01, 0.03, 0.9], index=["a", "b", "c", "d"]))
+    # 0,01*4 = 0,04; 0,03*3 = 0,09; 0,04*2 = 0,08, ale nie mniej niż poprzednie 0,09; 0,9*1
+    assert adjusted.to_dict() == pytest.approx({"b": 0.04, "c": 0.09, "a": 0.09, "d": 0.9})
+    assert holm(pd.Series([0.6, 0.7])).tolist() == [1.0, 1.0]
