@@ -3,15 +3,16 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-from fxstable.features.settings import FeaturesConfig
+from fxstable.features.settings import FeaturesConfig, HypothesesConfig
 from fxstable.preprocessing.settings import PreprocessConfig
+from fxstable.strict import Strict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PARAMS_PATH = PROJECT_ROOT / "params.yaml"
@@ -23,13 +24,7 @@ DEFAULT_FEATURES_DIR = PROJECT_ROOT / "data" / "features"
 DEFAULT_FEATURES_REPORTS_DIR = PROJECT_ROOT / "reports" / "features"
 
 
-class _Strict(BaseModel):
-    """Niezmienne modele, które odrzucają nieznane klucze (literówki w YAML)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class Sample(_Strict):
+class Sample(Strict):
     """Okno badania wspólne dla silver i gold; zamrożone (nigdy z zegara systemowego)."""
 
     start: date
@@ -42,12 +37,11 @@ class Sample(_Strict):
         return self
 
 
-class Split(_Strict):
+class Split(Strict):
     """Podział czasu modeli: trening początkowy, test walk-forward, potem test poza próbą (OOS).
 
-    Test walk-forward trwa od dnia po `initial_train_end` do dnia przed `oos_start`. OOS nie
-    wpływa na uczenie, strojenie ani wybór giełd (silver liczy statystyki selekcji do dnia
-    przed `oos_start`).
+    Test walk-forward trwa od dnia po `initial_train_end` do dnia przed `oos_start`. Wybór giełd
+    i walut korzysta tylko z danych do `initial_train_end`, więc nie zna ani testu, ani OOS.
 
     `prospective_start` (opcjonalny) to pierwszy dzień danych nietkniętych: leżą w raw, ale poza
     próbą (`sample.end` < `prospective_start`), więc nie wchodzą do silver ani gold. Służą do
@@ -65,7 +59,7 @@ class Split(_Strict):
         return self
 
 
-class CurrencyRules(_Strict):
+class CurrencyRules(Strict):
     """Kryteria wejścia waluty do zakresu potwierdzającego; liczone tylko na okresie treningowym.
 
     Szum pomiarowy notowań (ujemna autokorelacja zwrotów, VR(5) poniżej 1) tworzy mechaniczną
@@ -78,21 +72,25 @@ class CurrencyRules(_Strict):
     min_vr5: float = Field(gt=0)  # dolny próg współczynnika wariancji VR(5)
 
 
-class IngestConfig(_Strict):
+class IngestConfig(Strict):
     history_start: date
     overlap_days: int = Field(default=3, ge=0)
     workers: int = Field(default=4, ge=1)
 
 
-class VenueConfig(_Strict):
+class VenueConfig(Strict):
     enabled: bool = True
     page_limit: int | None = Field(default=None, gt=0)  # None = domyślny limit giełdy
+    # giełda oddaje ostatnie świece przed KOŃCEM okna (Indodax: ok. 650), a nie pierwsze od `since`,
+    # więc każde zapytanie dostaje jawny koniec: tyle świec po `since`
+    page_window: int | None = Field(default=None, gt=0)
     # doba giełdy inna niż UTC: pobierz też świece 1h, z których silver składa dobę UTC
     hourly: bool = False
+    hourly_pairs: list[str] = []  # pojedyncze pary ze świecami 1h (testy godzin notowań)
     credentials_env: dict[str, str] = {}  # opcja CCXT -> nazwa zmiennej środowiskowej
 
 
-class CcxtConfig(_Strict):
+class CcxtConfig(Strict):
     stable_bases: list[str] = Field(min_length=1)
     currencies: list[str] = Field(min_length=1)
     venues: dict[str, VenueConfig] = Field(min_length=1)
@@ -106,19 +104,27 @@ class CcxtConfig(_Strict):
         return self
 
 
-class YahooFxConfig(_Strict):
+class YahooFxConfig(Strict):
     tickers: dict[str, str] = Field(min_length=1)
+    hourly: list[str] = []  # waluty ze świecami 1h (Yahoo oddaje tylko ostatnie 730 dni)
+
+    @model_validator(mode="after")
+    def _hourly_have_tickers(self) -> Self:
+        unknown = sorted(set(self.hourly) - set(self.tickers))
+        if unknown:
+            raise ValueError(f"yahoo_fx.hourly: waluty bez tickera: {unknown}")
+        return self
 
 
-class YahooMarketConfig(_Strict):
+class YahooMarketConfig(Strict):
     series: dict[str, str] = Field(min_length=1)
 
 
-class BluelyticsConfig(_Strict):
+class BluelyticsConfig(Strict):
     url: str
 
 
-class DefiLlamaConfig(_Strict):
+class DefiLlamaConfig(Strict):
     base_url: str
     symbols: list[str] = Field(min_length=1)
     chains: list[
@@ -127,11 +133,11 @@ class DefiLlamaConfig(_Strict):
     chain_symbols: list[str] = ["USDT"]
 
 
-class FearGreedConfig(_Strict):
+class FearGreedConfig(Strict):
     url: str
 
 
-class BisConfig(_Strict):
+class BisConfig(Strict):
     """Dzienne stopy polityki banków centralnych z BIS (SDMX, CSV): podstawa cechy carry."""
 
     base_url: str
@@ -145,34 +151,70 @@ class BisConfig(_Strict):
         return self
 
 
-class ArgentinaSeriesConfig(_Strict):
+class ArgentinaSeriesConfig(Strict):
     path: str  # ścieżka w API; stopy mają pole `valor`, kursy `compra` i `venta`
     lag_days: int = Field(ge=1)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
 
 
-class ArgentinaConfig(_Strict):
+class ArgentinaConfig(Strict):
     """Stopa depozytowa oraz kursy MEP i CCL z ArgentinaDatos (BIS skończył serię AR w 2025)."""
 
     base_url: str
     series: dict[str, ArgentinaSeriesConfig] = Field(min_length=1)
 
 
-class FredSeriesConfig(_Strict):
-    lag_days: int = Field(ge=0)  # po ilu dniach od daty obserwacji uznajemy ją za dostępną
+class FredSeriesConfig(Strict):
+    """Kiedy seria jest publikowana: następnego dnia roboczego USA (`daily`) albo raz w tygodniu,
+    w podany dzień po tygodniu obserwacji (`monday`: H.10 Fed, `wednesday`: ceny ropy EIA)."""
+
+    release: Literal["daily", "monday", "wednesday"]
 
 
-class FredConfig(_Strict):
+class FredConfig(Strict):
     base_url: str
     api_key_env: str
     series: dict[str, FredSeriesConfig] = Field(min_length=1)
 
 
+class FixingsConfig(Strict):
+    """Kursy oficjalne o znanej godzinie kwotowania (EBC, PTAX, NBP, TRM)."""
+
+    ecb_url: str
+    ecb_currencies: list[str] = Field(min_length=1)
+    ptax_url: str
+    nbp_url: str
+    trm_url: str
+
+
+class ImfConfig(Strict):
+    """Miesięczna premia krypto MFW (WP-CPER) i otwartość rachunku kapitałowego (Chinn, Ito)."""
+
+    cper_url: str
+    kaopen_url: str
+
+
+class BoliviaConfig(Strict):
+    """Archiwum ofert Binance P2P i kursu banku centralnego (M. Foronda, CC BY 4.0)."""
+
+    base_url: str
+
+
+class P2pConfig(Strict):
+    """Ceny P2P: dzienna seria Yadio oraz zrzuty ogłoszeń i cen platform z chwili pobrania."""
+
+    yadio_url: str
+    binance_url: str
+    criptoya_url: str
+    fiats: list[str] = Field(min_length=1)
+
+
 # Sekcje warstw przetwarzania nie wchodzą do skrótu konfiguracji ingestii.
-# Modelowanie (evaluation, model, mlflow) dojdzie w kolejnym kroku; szkic jest w params.yaml.
-NON_INGEST_SECTIONS = {"sample", "split", "currency_rules", "preprocess", "features"}
+NON_INGEST_SECTIONS = {
+    "sample", "split", "currency_rules", "preprocess", "features", "hypotheses",
+}  # fmt: skip
 
 
-class Settings(_Strict):
+class Settings(Strict):
     ingest: IngestConfig
     ccxt: CcxtConfig
     yahoo_fx: YahooFxConfig
@@ -183,11 +225,16 @@ class Settings(_Strict):
     fred: FredConfig
     bis: BisConfig
     argentina: ArgentinaConfig
+    fixings: FixingsConfig
+    imf: ImfConfig
+    bolivia: BoliviaConfig
+    p2p: P2pConfig
     sample: Sample
     split: Split
     currency_rules: CurrencyRules
     preprocess: PreprocessConfig
     features: FeaturesConfig
+    hypotheses: HypothesesConfig
 
     @model_validator(mode="after")
     def _preprocess_matches_ingestion(self) -> Self:
@@ -245,17 +292,17 @@ class Settings(_Strict):
 
     @property
     def selection_end(self) -> date:
-        """Ostatni dzień statystyk selekcji giełd: dzień przed OOS (OOS nie wpływa na wybór)."""
-        return self.split.oos_start - timedelta(days=1)
+        """Ostatni dzień statystyk selekcji giełd: koniec treningu (test nie wpływa na wybór)."""
+        return self.split.initial_train_end
 
     def silver_fingerprint(self) -> str:
-        """Skrót tego, co wyznacza wynik silver: okno próby, początek OOS i sekcja preprocess.
+        """Skrót tego, co wyznacza wynik silver: okno próby, koniec treningu i sekcja preprocess.
 
         Raport zapisany z innym skrótem jest nieaktualny (zmiana okna też go zmienia).
         """
         parts = (
             self.sample.model_dump_json(),
-            str(self.split.oos_start),
+            str(self.selection_end),
             self.preprocess.fingerprint(),
         )
         canonical = "|".join(parts)
@@ -264,7 +311,7 @@ class Settings(_Strict):
     def fingerprint(self) -> str:
         """Skrót konfiguracji pobierania: ten sam skrót = ta sama konfiguracja ingestii.
 
-        Sekcje warstw przetwarzania (sample, preprocess) nie wchodzą do skrótu.
+        Sekcje warstw przetwarzania (NON_INGEST_SECTIONS) nie wchodzą do skrótu.
         """
         canonical = json.dumps(
             self.model_dump(mode="json", exclude=NON_INGEST_SECTIONS), sort_keys=True

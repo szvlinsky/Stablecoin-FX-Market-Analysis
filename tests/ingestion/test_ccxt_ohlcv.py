@@ -11,6 +11,7 @@ from fxstable.ingestion.sources.ccxt_ohlcv import (
     HOUR_MS,
     OhlcvExchange,
     candles_to_rows,
+    coverage_notes,
     fetch_daily_history,
     make_exchange,
     pairs_for_venue,
@@ -83,6 +84,14 @@ def test_history_survives_exchange_that_ignores_since() -> None:
     assert [r[0] for r in rows] == [r[0] for r in JAN[-3:]]
 
 
+def test_coverage_notes_report_gaps_and_a_series_that_ends_early() -> None:
+    end = ms(date(2026, 1, 13))
+    assert coverage_notes(JAN, end, DAY_MS) == {}
+    assert coverage_notes([*JAN[:3], *JAN[5:]], end, DAY_MS) == {"missing": 2}
+    assert coverage_notes(JAN[:8], end, DAY_MS) == {"behind_end": 4}
+    assert coverage_notes([], end, DAY_MS) == {}
+
+
 def test_pairs_select_stable_fiat_spot_markets_including_inactive_and_extras() -> None:
     markets = {
         m["symbol"]: m
@@ -128,10 +137,17 @@ class FakeExchange:
         return self.markets
 
     def fetch_ohlcv(
-        self, symbol: str, timeframe: str, since: int | None, limit: int | None
+        self,
+        symbol: str,
+        timeframe: str,
+        since: int | None,
+        limit: int | None,
+        params: Mapping[str, Any],
     ) -> list[list[float]]:
         self.limits.append(limit)
         rows = [r for r in self._series.get(symbol, []) if since is None or r[0] >= since]
+        if "until" in params:  # jak Indodax: ostatnie świece przed końcem okna
+            return [r for r in rows if r[0] <= params["until"] * 1000][-3:]
         return rows[: limit or 100]
 
 
@@ -188,6 +204,20 @@ def test_job_returns_only_closed_candles_and_uses_page_limit(
     assert max(r["open_time_utc"] for r in output.rows) == datetime(2026, 1, 11, tzinfo=UTC)
     assert set(exchange.limits) == {4}
     assert job.partition == {"timeframe": "1d", "venue": "alpha", "symbol": "USDT/TRY"}
+
+
+def test_page_window_reads_the_whole_history_of_a_venue_that_returns_the_last_candles(
+    make_settings: Callable[..., Settings],
+) -> None:
+    settings = make_settings(ccxt={"venues": {"alpha": {"page_window": 2}}})
+    result = plan(
+        settings,
+        now=NOW,
+        exchange_factory=factory_for({"alpha": alpha(), "beta": FakeExchange([], {})}),
+        sleep=lambda _: None,
+    )
+    output = next(j for j in result.jobs if j.label == "alpha USDT/TRY").fetch(None)
+    assert [r["open_time_utc"].day for r in output.rows] == list(range(1, 12))
 
 
 def test_incremental_job_starts_from_since(make_settings: Callable[..., Settings]) -> None:
@@ -273,3 +303,18 @@ def test_hourly_venue_gets_an_extra_job_with_hourly_availability(
     assert len(rows) == 48  # 10. i 11.01 w całości, bez trwającej doby 12.01
     assert rows[0]["timeframe"] == "1h"
     assert rows[0]["available_at_utc"] == datetime(2026, 1, 10, 1, tzinfo=UTC)
+
+
+def test_hourly_pairs_add_hours_only_for_the_listed_pairs(
+    make_settings: Callable[..., Settings],
+) -> None:
+    exchange = alpha()
+    venues = {"alpha": {"hourly_pairs": ["USDT/TRY", "USDT/XXX"]}}
+    result = plan(
+        make_settings(ccxt={"venues": venues}),
+        now=NOW,
+        exchange_factory=factory_for({"alpha": exchange, "beta": FakeExchange([], {})}),
+        sleep=lambda _: None,
+    )
+    assert [j.label for j in result.jobs if j.label.endswith(" 1h")] == ["alpha USDT/TRY 1h"]
+    assert result.errors == {"ccxt:alpha USDT/XXX": "para nie jest notowana na giełdzie"}

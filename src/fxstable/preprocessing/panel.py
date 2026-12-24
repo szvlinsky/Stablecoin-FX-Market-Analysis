@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from fxstable.preprocessing.settings import PreprocessConfig
 
 CRYPTO_PREFIXES = ("cr_lc", "cr_usd", "btc", "usdc_usdt", "cr2")
+CANDLE_COLUMNS = ("close", "high", "low", "volume", "zero_volume")
 
 
 def age_limit(prefix: str, max_age_days: Mapping[str, int]) -> int | None:
@@ -62,16 +63,21 @@ def _asof(
     lag_days: int = 0,
     cutoff: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Dołącza ostatnią obserwację dostępną w momencie origin_utc minus lag_days."""
+    """Dołącza ostatnią obserwację dostępną w momencie origin_utc minus lag_days.
+
+    Wydania tygodniowe (H.10, EIA) ogłaszają kilka dni naraz, więc z obserwacji o tej samej chwili
+    dostępności obowiązuje ta z najpóźniejszego dnia.
+    """
     avail = f"{prefix}_avail"
     right = right.dropna(subset=["available_at_utc"])
     if cutoff is not None:
         right = right[right["available_at_utc"] <= cutoff]
+    right = right.sort_values(["available_at_utc", "date"])
+    right = right.drop_duplicates("available_at_utc", keep="last")
     keep = right[["available_at_utc", *columns]].rename(
         columns={"available_at_utc": avail, **dict(columns)}
     )
     keep[avail] = keep[avail].astype(NS_UTC)
-    keep = keep.sort_values(avail)
     left = panel.assign(_t=panel["origin_utc"] - pd.Timedelta(days=lag_days)).sort_values("_t")
     merged = pd.merge_asof(left, keep, left_on="_t", right_on=avail, direction="backward")
     merged[f"{prefix}_age_d"] = (merged["origin_utc"] - merged[avail]).dt.total_seconds() / 86400
@@ -80,6 +86,25 @@ def _asof(
 
 def _candles(crypto: pd.DataFrame, venue: str, symbol: str) -> pd.DataFrame:
     return crypto[(crypto["venue"] == venue) & (crypto["symbol"] == symbol)]
+
+
+def _fall_back(panel: pd.DataFrame, venues: tuple[str, str | None], limit: int) -> pd.DataFrame:
+    """Gdy giełda główna milczy dłużej niż limit (np. wycofała parę), wchodzi dodatkowa.
+
+    Decyduje wyłącznie wiek ostatniej znanej świecy, więc przełączenie nie korzysta z przyszłości.
+    `cr_lc_venue` pokazuje, z której giełdy pochodzi cena; w dniach zastępstwa nie ma już drugiej
+    giełdy do porównania, więc `cr2_close` jest puste.
+    """
+    main, spare = venues
+    use = pd.Series(False, index=panel.index)
+    if spare is not None:
+        use = (panel["cr_lc_age_d"] > limit) & panel["cr2_close"].notna()
+        for name in (*CANDLE_COLUMNS, "avail", "age_d"):
+            panel[f"cr_lc_{name}"] = panel[f"cr_lc_{name}"].where(~use, panel[f"cr2_{name}"])
+        panel["cr2_close"] = panel["cr2_close"].where(~use)
+    source = pd.Series(np.where(use, spare or "", main), index=panel.index)
+    panel["cr_lc_venue"] = source.where(panel["cr_lc_close"].notna())
+    return panel
 
 
 def _consensus(
@@ -165,9 +190,7 @@ def build_currency_panel(
 
     lag = settings.crypto_extra_lag_days
     series = {
-        "cr_lc": (primary, {"close": "cr_lc_close", "high": "cr_lc_high", "low": "cr_lc_low",
-                            "volume": "cr_lc_volume", "zero_volume": "cr_lc_zero_volume",
-                            "segment_id": "cr_lc_segment"}),
+        "cr_lc": (primary, {name: f"cr_lc_{name}" for name in CANDLE_COLUMNS}),
         "cr_usd": ((settings.aux.usd_leg.venue, settings.aux.usd_leg.symbol),
                    {"close": "cr_usd_close"}),
         "btc": ((settings.aux.btc.venue, settings.aux.btc.symbol), {"close": "btc_close"}),
@@ -175,12 +198,14 @@ def build_currency_panel(
                       {"close": "usdc_usdt_close"}),
     }  # fmt: skip
     if secondary is not None:
-        series["cr2"] = (secondary, {"close": "cr2_close", "volume": "cr2_volume"})
+        series["cr2"] = (secondary, {name: f"cr2_{name}" for name in CANDLE_COLUMNS})
     for prefix, ((venue, symbol), columns) in series.items():
         panel = _asof(
             panel, _candles(crypto, venue, symbol), prefix, columns, lag_days=lag, cutoff=cutoff
         )
         panel = _mask_stale(panel, prefix, columns, age_limit(prefix, settings.max_age_days))
+    venues = (primary[0], secondary[0] if secondary is not None else None)
+    panel = _fall_back(panel, venues, settings.max_age_days["ccxt"])
 
     if consensus:
         panel = panel.join(_consensus(panel, crypto, consensus, settings, cutoff))

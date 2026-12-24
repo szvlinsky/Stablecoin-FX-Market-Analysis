@@ -15,6 +15,12 @@ JsonGetter = Callable[[str, Mapping[str, str] | None], Any]
 TextGetter = Callable[[str, Mapping[str, str] | None], str]
 """get(url, params) -> treść odpowiedzi jako tekst (np. CSV)."""
 
+BytesGetter = Callable[[str, Mapping[str, str] | None], bytes]
+"""get(url, params) -> surowe bajty odpowiedzi (np. ZIP, plik Stata)."""
+
+JsonPoster = Callable[[str, Mapping[str, Any]], Any]
+"""post(url, treść JSON) -> zdekodowany JSON."""
+
 
 @dataclass(frozen=True)
 class FetchOutput:
@@ -45,13 +51,16 @@ def day_start(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=UTC)
 
 
-def keep_available(
-    rows: Sequence[dict[str, Any]], now: datetime
-) -> tuple[list[dict[str, Any]], int]:
-    """Odrzuca rekordy, które w chwili now nie mogły być jeszcze znane (available_at_utc > now).
+def known_output(
+    rows: Sequence[dict[str, Any]], now: datetime, notes: Mapping[str, int | str] | None = None
+) -> FetchOutput:
+    """Wynik pobrania bez rekordów, które w chwili `now` nie mogły być znane (available_at_utc).
 
     Jedna zasada dla wszystkich źródeł: nie zapisujemy świec niedomkniętych, dzisiejszych
     kursów dziennych ani obserwacji z przyszłości.
     """
     kept = [r for r in rows if r["available_at_utc"] <= now]
-    return kept, len(rows) - len(kept)
+    dropped = len(rows) - len(kept)
+    return FetchOutput(
+        kept, {**(notes or {}), **({"dropped_unavailable": dropped} if dropped else {})}
+    )

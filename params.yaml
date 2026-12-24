@@ -11,17 +11,19 @@ ccxt:
   ]
 
   venues:
-    binance: {page_limit: 1000}
+    binance:
+      page_limit: 1000
+      hourly_pairs: [USDT/TRY, USDT/BRL, USDT/ARS, USDT/PLN, USDT/ZAR] # testy godzin notowań
     bitso: {hourly: true, page_limit: 1000} # doba od 06:00 UTC: silver składa dobę UTC z godzin
     btcturk: {}
-    whitebit: {}
+    whitebit: {hourly_pairs: [USDT/UAH, USDT/KZT]}
     okx: {}
     foxbit: {}
     luno:
       credentials_env: {apiKey: LUNO_API_KEY, secret: LUNO_API_SECRET}
     bitfinex: {}
     kraken: {}
-    indodax: {}
+    indodax: {hourly_pairs: [USDT/IDR], page_window: 600}
     upbit: {}
     bithumb: {hourly: true} # doba od 15:00 UTC
     bybit: {}
@@ -52,6 +54,7 @@ yahoo_fx:
     CAD: USDCAD=X
     CHF: USDCHF=X
     JPY: USDJPY=X
+  hourly: [TRY, BRL, ARS, MXN, COP, PLN, UAH, ZAR, KRW, IDR, KZT] # świece 1h (audyt godzin)
 
 yahoo_market:
   series:
@@ -97,15 +100,38 @@ argentina:
 fred:
   base_url: https://api.stlouisfed.org/fred
   api_key_env: FRED_API_KEY
-  series:
-    VIXCLS: {lag_days: 2} # lag_days = konserwatywna reguła dostępności (do weryfikacji)
-    DTWEXBGS: {lag_days: 8} # szeroki indeks dolara: publikacja tygodniowa
-    DGS3MO: {lag_days: 2} # rentowność 3-mies. bonów USA (stopa krótka, H.15)
-    DGS2: {lag_days: 2} # rentowność 2-letnich obligacji USA
-    DGS10: {lag_days: 2} # rentowność 10-letnich obligacji USA
-    DFF: {lag_days: 2} # efektywna stopa Fed Funds (dzienna)
-    DTWEXEMEGS: {lag_days: 8} # indeks dolara wobec walut rynków wschodzących (publikacja tygodniowa)
-    DCOILBRENTEU: {lag_days: 9} # Brent spot (EIA, publikacja tygodniowa): audyt kontraktu BZ=F
+  series: # release: kiedy obserwacja jest publikowana (kalendarz wydań: sources/fred.py)
+    VIXCLS: {release: daily}
+    DGS3MO: {release: daily} # rentowność 3-mies. bonów USA (stopa krótka, H.15)
+    DGS2: {release: daily} # rentowność 2-letnich obligacji USA
+    DGS10: {release: daily} # rentowność 10-letnich obligacji USA
+    DFF: {release: daily} # efektywna stopa Fed Funds (dzienna)
+    DTWEXBGS: {release: monday} # szeroki indeks dolara (H.10, raz w tygodniu)
+    DTWEXEMEGS: {release: monday} # indeks dolara wobec walut rynków wschodzących (H.10)
+    DCOILBRENTEU: {release: wednesday} # Brent spot (EIA): audyt kontraktu BZ=F
+
+fixings:
+  # Kursy oficjalne o znanej godzinie kwotowania: sprawdzają, czy premia prognozuje kurs, czy tylko
+  # miesza godziny. Godziny i akty prawne, z których wynikają, są w sources/fixings.py.
+  ecb_url: https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip
+  ecb_currencies: [TRY, BRL, MXN, PLN, ZAR, KRW, IDR]
+  ptax_url: https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)
+  nbp_url: https://api.nbp.pl/api/exchangerates/rates/a/usd
+  trm_url: https://www.datos.gov.co/resource/32sa-8pi3.json
+
+imf:
+  # Miesięczna premia krypto (Graf von Luckner, Koepke, Sgherri, WP/24/133) i indeks Chinna-Ito
+  cper_url: https://api.imf.org/external/sdmx/2.1/data/IMF.STA,WPCPER/all
+  kaopen_url: https://web.pdx.edu/~ito/kaopen_2023.dta
+
+bolivia: # jedyne publiczne archiwum ofert Binance P2P (M. Foronda, CC BY 4.0) i kurs BCB
+  base_url: https://raw.githubusercontent.com/mauforonda/dolares/HEAD/datos
+
+p2p: # seria dzienna Yadio (365 dni) i zrzut ogłoszeń z chwili pobrania (historii API nie oddają)
+  fiats: [ARS]
+  yadio_url: https://api.yadio.io/hist/365
+  binance_url: https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search
+  criptoya_url: https://criptoya.com/api
 
 # ======================================================================================
 # Okno badania: wspólne dla silver i gold, zamrożone (nigdy z zegara systemowego)
@@ -116,13 +142,15 @@ sample:
 
 # Podział czasu modeli (fxstable.modeling.data): test walk-forward od dnia po initial_train_end do
 # dnia przed oos_start, potem test poza próbą (OOS, model zamrożony). OOS nigdy nie trafia do
-# uczenia, strojenia ani selekcji giełd (statystyki selekcji kończą się dzień przed oos_start).
+# uczenia ani strojenia, a giełdy i waluty wybieramy na danych do initial_train_end.
 # Zbiór gold od podziału nie zależy; jego zmiana nie odtwarza gold, tylko select i silver.
 split:
   initial_train_end: "2024-12-31"
   oos_start: "2026-07-01"
-  # Dane po sample.end (są już w raw) nie były analizowane: to zbiór prospektywny, używany raz,
-  # dopiero po zablokowaniu protokołu (tag git + params + dvc.lock). Gold ich nie zawiera.
+  # Dane po sample.end (są już w raw) to zbiór prospektywny, używany raz, dopiero po zablokowaniu
+  # protokołu (tag git + params + dvc.lock). Silver i gold ich nie zawierają. Panel dzienny nie był
+  # na nich liczony; grudzień 2026 widzieliśmy w podsumowaniach testów Argentyny i Boliwii, więc
+  # dla tabel h2 i h3 niewidziane są dopiero dane od 2027-01-01.
   prospective_start: "2026-12-01"
 
 # Kryteria wejścia walut do zakresów potwierdzających (apply_to); liczone tylko na okresie
@@ -146,20 +174,21 @@ preprocess:
   # Reszta (COP, IDR, UAH, KZT: iliquidne pary, notowania godzinowe niezgodne z dziennymi) ma zakres
   # FX opóźniony o dodatkowy dzień; zakresy potwierdzające wymagają waluty z tej listy.
   audited_currencies: [TRY, BRL, MXN, PLN, ARS, KRW]
-  selection: # wybór giełdy głównej i dodatkowej (statystyki z okna sample do dnia przed split.oos_start)
+  selection: # wybór giełdy głównej i dodatkowej (statystyki od sample.start do initial_train_end)
     stablecoin: USDT
     min_history_days: 180
     max_missing_share: 0.15
     max_zero_volume_share: 0.10
     min_median_volume: 20000 # mediana dziennego wolumenu (jednostki USDT, ok. USD)
+    # szum: odch. std. dziennej zmiany premii względem lidera wolumenu tej samej waluty. Giełda
+    # z ceną odświeżaną rzadko lub z szerokim spreadem mierzy głównie siebie (WhiteBIT PLN: 1,75).
+    max_noise_ratio: 1.5
+    min_noise_days: 60 # mniej wspólnych dni = brak oceny szumu
     require_utc_open: false # false: as-of obsługuje doby inne niż UTC (Bitso, Bithumb)
-    manual: # nadpisania reguły; PLN: Binance USDT/PLN wycofany (ostatnia świeca 2026-07-01), więc OOS
-      PLN: #   miałby 3 wiersze z premią; WhiteBit i Bybit są aktywne (decyzja badawcza)
-        primary: {venue: whitebit, symbol: USDT/PLN}
+    manual: # PLN: Binance wycofał parę (ostatnia świeca 2026-07-01), dalej wchodzi giełda dodatkowa.
+      PLN: # Bybit ma przed 2025 r. za krótką historię dla reguły, ale różni się od Binance o 0,05%
+        primary: {venue: binance, symbol: USDT/PLN}
         secondary: {venue: bybit, symbol: USDT/PLN}
-      COP: # Bitso ma historię od 2023-01 (Binance od 2024-06) i mniejszy szum premii
-        primary: {venue: bitso, symbol: USDT/COP}
-        secondary: {venue: binance, symbol: USDT/COP}
   flags:
     max_gap_days: 14 # dłuższa luka dzieli serię na segmenty
     jump_log: {crypto: 0.15, fx: 0.05, market: 0.10} # progi flagi skoku (|log-zwrot|)
@@ -201,39 +230,44 @@ features:
   windows: {short: 5, medium: 21, long: 63} # lookback = max(okna, lags) + 1, liczony automatycznie
   lags: [1, 2, 3, 5]
   groups: # zestawy cech jako listy grup (zagnieżdżone: model_a musi zawierać się w model_b)
-    model_a: [base, risk, us_macro, global_risk, carry, commodities, parallel]
+    # B różni się od A wyłącznie cechami stablecoinów i krypto (kalendarz i zakres kursu są w A)
+    model_a: [
+      base, fx_range, calendar, risk, us_macro, global_risk, carry, commodities, parallel,
+    ]
     model_b: [
-      model_a, premium, premium_cons, supply, supply_chain, peg, range_vol, sentiment, weekend,
+      model_a, premium, premium_cons, supply, supply_chain, peg, crypto_range, sentiment, weekend,
       cross_venue,
     ]
+    # wersja oszczędna: kilka cech na hipotezę zamiast kilkudziesięciu
+    small_a: [base, risk, carry]
+    small_b: [small_a, premium]
     model_b_ext: [model_b, commodities_ext] # surowce rolne, tylko do wyszukiwania modelu
 
 # ======================================================================================
-# Modelowanie: SZKIC NA KOLEJNY KROK (zakomentowane, bo Settings ich jeszcze nie zna).
-# Daty podziału są w `split`.
+# Tabele testów hipotez (fxstable hypotheses): jeden plik na hipotezę w data/features. Każdy wiersz
+# ma `origin` (chwila, w której cechy są znane) i `resolved` (chwila, w której znany jest wynik).
 # ======================================================================================
-# evaluation:
-#   refit_every: 21 # dni roboczych; w okresie OOS model zamrożony, uczony do oos_start
-#
-# model:
-#   seed: 42
-#   target_clip_sigma: 5 # przycięcie etykiet treningowych (odchylenie z treningu); ocena na surowych
-#   xgboost: # wartości startowe; gdy tuning.n_trials > 0, Optuna je zastępuje
-#     {n_estimators: 150, max_depth: 3, learning_rate: 0.05, subsample: 0.8,
-#      colsample_bytree: 0.8, min_child_weight: 20, reg_lambda: 5}
-#   ridge: {alpha: 1.0}
-#   tuning: # Optuna: strojenie na danych do initial_train_end, walidacja czasowa z embargo = h
-#     n_trials: 50 # 0 = bez strojenia
-#     inner_folds: 3
-#     search_space: # int/float; log: true = skala logarytmiczna
-#       n_estimators: {type: int, low: 100, high: 600}
-#       max_depth: {type: int, low: 2, high: 6}
-#       learning_rate: {type: float, low: 0.01, high: 0.2, log: true}
-#       subsample: {type: float, low: 0.6, high: 1.0}
-#       colsample_bytree: {type: float, low: 0.5, high: 1.0}
-#       min_child_weight: {type: int, low: 5, high: 100, log: true}
-#       reg_lambda: {type: float, low: 0.1, high: 50.0, log: true}
-#
-# mlflow: # eksploracja i porównywanie; źródłem wyników pracy jest DVC
-#   tracking_uri: sqlite:///mlflow.db
-#   experiment: thesis
+hypotheses:
+  monthly: # H1: premia krypto MFW -> zmiana kursu oficjalnego
+    horizons: [3, 6, 12]
+    premium_threshold_pct: 5 # mediana 12-miesięcznej premii powyżej progu = wysoka premia
+    closed_below: 0.5 # indeks Chinna-Ito z poprzedniego roku; poniżej = rachunek zamknięty
+    event_months: 6
+    event_size_pct: 10
+  overnight: # H2: USDT/ARS nocą i w weekend -> kurs MEP, CCL i blue na następnej sesji
+    currency: ARS
+    start: "2023-05-02"
+    close_hour_utc: 20 # 17:00 w Buenos Aires, zamknięcie BYMA
+    origin_hour_utc: 13 # 10:00 w Buenos Aires, przed otwarciem
+    calendar: mep
+    rates: {mep: argentina_mep, ccl: argentina_ccl, blue: bluelytics_blue, official: bluelytics_oficial}
+  official: # H3: cena P2P z rana dnia d-1 -> kurs banku centralnego Boliwii na dzień d
+    currency: BOB
+    source: bolivia
+    platform: binance_p2p
+    start: "2026-07-01"
+    origin_hour_utc: 12 # 8:00 w La Paz
+  clock: # H4: premia liczona po dacie i w chwili kwotowania
+    currencies: [TRY, BRL, MXN, PLN, COP, ZAR, KRW, IDR]
+    window: 21
+    max_change_pct: 5 # większa dzienna zmiana kursu albo jej brak = notowanie podejrzane

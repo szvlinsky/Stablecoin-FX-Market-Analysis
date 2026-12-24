@@ -1,0 +1,228 @@
+{
+  "config_fingerprint": "48d9be1a2ebea5e0",
+  "sample": [
+    "2020-01-01",
+    "2026-11-30"
+  ],
+  "raw_asof": null,
+  "n_series": 67,
+  "n_qualified": 39,
+  "no_primary": [],
+  "no_secondary": [
+    "MXN",
+    "NGN",
+    "IDR",
+    "KZT"
+  ],
+  "selection": [
+    {
+      "currency": "TRY",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/TRY",
+      "source": "rule",
+      "first_day": "2020-01-01 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 66087153.0
+    },
+    {
+      "currency": "TRY",
+      "role": "secondary",
+      "venue": "btcturk",
+      "symbol": "USDT/TRY",
+      "source": "rule",
+      "first_day": "2020-01-01 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 14131021.95
+    },
+    {
+      "currency": "BRL",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/BRL",
+      "source": "rule",
+      "first_day": "2020-10-13 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 11502475.2
+    },
+    {
+      "currency": "BRL",
+      "role": "secondary",
+      "venue": "bitget",
+      "symbol": "USDT/BRL",
+      "source": "rule",
+      "first_day": "2022-11-16 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 347150.85
+    },
+    {
+      "currency": "ARS",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/ARS",
+      "source": "rule",
+      "first_day": "2023-04-28 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 838175.0
+    },
+    {
+      "currency": "ARS",
+      "role": "secondary",
+      "venue": "bitso",
+      "symbol": "USDT/ARS",
+      "source": "rule",
+      "first_day": "2023-04-14 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 364122.1829002249
+    },
+    {
+      "currency": "MXN",
+      "role": "primary",
+      "venue": "bitso",
+      "symbol": "USDT/MXN",
+      "source": "rule",
+      "first_day": "2023-03-22 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 7789245.31773553
+    },
+    {
+      "currency": "COP",
+      "role": "primary",
+      "venue": "bitso",
+      "symbol": "USDT/COP",
+      "source": "rule",
+      "first_day": "2023-01-16 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 493526.10885995
+    },
+    {
+      "currency": "COP",
+      "role": "secondary",
+      "venue": "binance",
+      "symbol": "USDT/COP",
+      "source": "rule",
+      "first_day": "2024-06-05 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 256204.0
+    },
+    {
+      "currency": "PLN",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/PLN",
+      "source": "manual",
+      "first_day": "2023-04-14 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 968902.0
+    },
+    {
+      "currency": "PLN",
+      "role": "secondary",
+      "venue": "bybit",
+      "symbol": "USDT/PLN",
+      "source": "manual",
+      "first_day": "2024-09-02 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 119653.0
+    },
+    {
+      "currency": "UAH",
+      "role": "primary",
+      "venue": "whitebit",
+      "symbol": "USDT/UAH",
+      "source": "rule",
+      "first_day": "2020-05-15 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 2055024.665
+    },
+    {
+      "currency": "UAH",
+      "role": "secondary",
+      "venue": "binance",
+      "symbol": "USDT/UAH",
+      "source": "rule",
+      "first_day": "2020-06-24 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 526050.5
+    },
+    {
+      "currency": "ZAR",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/ZAR",
+      "source": "rule",
+      "first_day": "2023-06-09 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 382645.0
+    },
+    {
+      "currency": "ZAR",
+      "role": "secondary",
+      "venue": "luno",
+      "symbol": "USDT/ZAR",
+      "source": "rule",
+      "first_day": "2023-08-04 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 30598.98
+    },
+    {
+      "currency": "NGN",
+      "role": "primary",
+      "venue": "binance",
+      "symbol": "USDT/NGN",
+      "source": "rule",
+      "first_day": "2020-09-11 00:00:00",
+      "last_day": "2024-03-07 00:00:00",
+      "vol_median": 349350.8
+    },
+    {
+      "currency": "KRW",
+      "role": "primary",
+      "venue": "bithumb",
+      "symbol": "USDT/KRW",
+      "source": "rule",
+      "first_day": "2023-12-07 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 80222151.07650423
+    },
+    {
+      "currency": "KRW",
+      "role": "secondary",
+      "venue": "upbit",
+      "symbol": "USDT/KRW",
+      "source": "rule",
+      "first_day": "2024-06-07 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 38910665.33241314
+    },
+    {
+      "currency": "IDR",
+      "role": "primary",
+      "venue": "indodax",
+      "symbol": "USDT/IDR",
+      "source": "rule",
+      "first_day": "2020-01-01 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 3084054.58026206
+    },
+    {
+      "currency": "KZT",
+      "role": "primary",
+      "venue": "whitebit",
+      "symbol": "USDT/KZT",
+      "source": "rule",
+      "first_day": "2022-05-19 00:00:00",
+      "last_day": "2024-12-31 00:00:00",
+      "vol_median": 479483.43000000005
+    }
+  ],
+  "rejected": {
+    "binance USDT/MXN": "szum>1.5x_lidera",
+    "bybit USDT/PLN": "historia<180d",
+    "foxbit USDT/BRL": "szum>1.5x_lidera",
+    "luno USDT/IDR": "dni_bez_obrotu>10%;wolumen<20,000",
+    "luno USDT/NGN": "dni_bez_obrotu>10%;wolumen<20,000",
+    "okx USDT/TRY": "szum>1.5x_lidera",
+    "whitebit USDT/PLN": "szum>1.5x_lidera"
+  }
+}

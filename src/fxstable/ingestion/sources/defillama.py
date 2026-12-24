@@ -12,7 +12,7 @@ from fxstable.ingestion.sources.base import (
     JsonGetter,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -76,8 +76,7 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
                     )
                 params = {"stablecoin": ids[symbol]}
             payload = fetch_json(f"{base}/stablecoincharts/{chain}", params)
-            kept, dropped = keep_available(parse_chart(series, payload), now_utc)
-            return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+            return known_output(parse_chart(series, payload), now_utc)
 
         return Job(
             "defillama", "defillama", series, DEFILLAMA_STABLECOINS, {"series": series}, fetch

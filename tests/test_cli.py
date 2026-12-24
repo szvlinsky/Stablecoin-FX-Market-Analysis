@@ -1,15 +1,36 @@
+from datetime import datetime
+from pathlib import Path
+
 import pytest
 from typer.testing import CliRunner
 
+from fxstable import cli
 from fxstable.cli import app, resolve_sources
+from fxstable.ingestion.datasets import FRED
 from fxstable.ingestion.plans import SOURCE_NAMES
+from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult
 
 
 def test_cli_lists_commands() -> None:
     result = CliRunner().invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "ingest" in result.output
-    assert "catalog" in result.output
+    for command in ("ingest", "catalog", "preprocess", "features", "hypotheses", "audit"):
+        assert command in result.output
+
+
+@pytest.mark.parametrize("broken", ["zadanie", "plan"])
+def test_incomplete_ingest_ends_with_an_error_code_but_keeps_the_manifest(
+    broken: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fetch(since: datetime | None) -> FetchOutput:
+        raise RuntimeError("padło")
+
+    job = Job("fred", "g", "VIXCLS", FRED, {"series_id": "VIXCLS"}, fetch)
+    plan = PlanResult([job], {}) if broken == "zadanie" else PlanResult([], {"fred": "brak klucza"})
+    monkeypatch.setattr(cli, "collect_plans", lambda *args, **kwargs: plan)
+    result = CliRunner().invoke(app, ["ingest", "fred", "--raw-dir", str(tmp_path)])
+    assert result.exit_code == 1
+    assert len(list((tmp_path / "_runs").glob("*.json"))) == 1
 
 
 def test_ingest_help_mentions_sources() -> None:

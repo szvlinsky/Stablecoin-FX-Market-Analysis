@@ -1,1 +1,1 @@
-"""Audyty danych: czas migawki kursów FX (Yahoo) i relacja krypto-FX na danych godzinowych."""
+"""Audyty silver i gold: czas migawki kursów FX i odporność tabel na dane z przyszłości."""

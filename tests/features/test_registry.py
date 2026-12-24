@@ -23,7 +23,7 @@ def test_resolve_rejects_unknown_groups_and_cycles() -> None:
 
 def test_registry_exposes_descriptions_and_requirements() -> None:
     known = registered()
-    assert {"base", "premium", "parallel", "range_vol", "cross_venue"} <= set(known)
+    assert {"base", "premium", "parallel", "crypto_range", "cross_venue"} <= set(known)
     assert known["premium"].requires == ("cr_lc_close", "cr_usd_close", "fx")
     assert known["premium"].description.startswith("Premia stablecoina")
 

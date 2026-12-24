@@ -9,15 +9,19 @@ from datetime import datetime
 import ccxt
 
 from fxstable.config import Settings
-from fxstable.ingestion.http import get_json, get_text
+from fxstable.ingestion.http import get_bytes, get_json, get_text, post_json
 from fxstable.ingestion.sources import (
     argentina,
     bis,
     bluelytics,
+    bolivia,
     ccxt_ohlcv,
     defillama,
     fear_greed,
+    fixings,
     fred,
+    imf,
+    p2p,
     yahoo_fx,
     yahoo_market,
 )
@@ -33,6 +37,10 @@ SOURCE_NAMES = (
     "fear_greed",
     "bis",
     "argentina",
+    "fixings",
+    "imf",
+    "bolivia",
+    "p2p",
 )
 
 
@@ -70,6 +78,14 @@ def collect_plans(
             result = bis.plan(settings, now=now, fetch_text=get_text)
         elif name == "argentina":
             result = argentina.plan(settings, now=now, fetch_json=get_json)
+        elif name == "fixings":
+            result = fixings.plan(settings, now=now, fetch_json=get_json, fetch_bytes=get_bytes)
+        elif name == "imf":
+            result = imf.plan(settings, now=now, fetch_text=get_text, fetch_bytes=get_bytes)
+        elif name == "bolivia":
+            result = bolivia.plan(settings, now=now, fetch_text=get_text)
+        elif name == "p2p":
+            result = p2p.plan(settings, now=now, fetch_json=get_json, post_json=post_json)
         else:
             api_key = os.environ.get(settings.fred.api_key_env)
             result = fred.plan(settings, now=now, fetch_json=get_json, api_key=api_key)

@@ -37,6 +37,13 @@ def test_day_without_a_price_near_midnight_is_dropped() -> None:
     assert utc_daily(rows("bitso", "1h", opened, [1.0] * 15)).empty
 
 
+def test_hours_never_replace_daily_candles_that_already_close_at_midnight_utc() -> None:
+    opened = pd.date_range("2026-01-04", periods=48, freq="h", tz="UTC")
+    hours = rows("binance", "1h", opened, [1.0] * 48)  # godziny pobrane do testów pory notowań
+    out = utc_daily(pd.concat([PLAIN, hours]))
+    assert list(out["close"]) == [7, 8, 9]
+
+
 def test_series_without_hours_are_unchanged() -> None:
     pd.testing.assert_frame_equal(utc_daily(SHIFTED), SHIFTED)
     assert utc_daily(pd.DataFrame()).empty

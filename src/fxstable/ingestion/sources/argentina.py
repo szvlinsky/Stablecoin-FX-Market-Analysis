@@ -12,7 +12,7 @@ from fxstable.ingestion.sources.base import (
     JsonGetter,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -53,8 +53,7 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
             payload = fetch_json(f"{cfg.base_url.rstrip('/')}/{path}", None)
             rows = parse_series(series, payload, lag_days)
             start = settings.ingest.history_start
-            kept, dropped = keep_available([r for r in rows if r["date"] >= start], now_utc)
-            return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+            return known_output([r for r in rows if r["date"] >= start], now_utc)
 
         return Job("argentina", "argentina", series, ARGENTINA_RATES, {"series": series}, fetch)
 

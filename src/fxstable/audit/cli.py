@@ -1,10 +1,9 @@
-"""Komenda `fxstable audit fx-timing`: czy dzienna migawka FX jest zsynchronizowana z krypto."""
+"""Komendy `fxstable audit`: pora migawki FX (`fx-timing`) i kontrole silver oraz gold (`data`)."""
 
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,8 +11,7 @@ import pandas as pd
 import typer
 
 from fxstable.audit.data_checks import run_data_checks
-from fxstable.audit.fetch import cached, ccxt_hourly, yahoo_hourly
-from fxstable.audit.fx_timing import audit_currency, describe, summarize
+from fxstable.audit.fx_timing import audit_currency, audit_fixings, describe, summarize
 from fxstable.audit.plots import plot_currency
 from fxstable.config import (
     DEFAULT_FEATURES_DIR,
@@ -23,14 +21,20 @@ from fxstable.config import (
     load_settings,
 )
 
-app = typer.Typer(no_args_is_help=True, help="Audyty danych (wymagają sieci: Yahoo i giełdy).")
+app = typer.Typer(no_args_is_help=True, help="Audyty tabel silver i gold (bez sieci).")
 DEFAULT_OUT = PROJECT_ROOT / "reports" / "audit" / "fx_timing"
-DEFAULT_CACHE = PROJECT_ROOT / "data" / "audit"
 
 
 def _daily(fx: pd.DataFrame, pair: str) -> pd.DataFrame:
     part = fx[(fx["pair"] == pair) & ~fx["bad_tick"]].drop_duplicates("date").set_index("date")
     return part[["close", "high", "low"]].sort_index()
+
+
+def _hourly(bars: pd.DataFrame, **series: str) -> pd.DataFrame:
+    """Świece godzinowe jednej serii (np. pair="USDTRY"), indeks = początek świecy."""
+    for column, value in series.items():
+        bars = bars[bars[column] == value]
+    return bars.set_index("open_time_utc")[["open", "high", "low", "close"]].sort_index()
 
 
 @app.command("fx-timing")
@@ -39,7 +43,6 @@ def fx_timing(
         list[str] | None,
         typer.Option("--currency", "-c", help="Waluty (domyślnie wszystkie z features.scopes)"),
     ] = None,
-    days: Annotated[int, typer.Option(help="Ile dni wstecz (Yahoo: maks. 729)")] = 729,
     crypto: Annotated[
         bool,
         typer.Option(
@@ -47,40 +50,29 @@ def fx_timing(
         ),
     ] = True,
     plots: Annotated[bool, typer.Option(help="Zapisz wykresy PNG")] = False,
-    refresh: Annotated[
-        bool, typer.Option(help="Pobierz ponownie (ignoruj pamięć podręczną)")
-    ] = False,
     params: Annotated[Path, typer.Option(help="Plik konfiguracji")] = DEFAULT_PARAMS_PATH,
     processed_dir: Annotated[Path, typer.Option(help="Katalog silver")] = DEFAULT_PROCESSED_DIR,
     out_dir: Annotated[Path, typer.Option(help="Katalog wyników")] = DEFAULT_OUT,
-    cache_dir: Annotated[
-        Path, typer.Option(help="Pamięć podręczna świec godzinowych")
-    ] = DEFAULT_CACHE,
 ) -> None:
     """Kiedy powstaje close Yahoo, jakie 24 h obejmują high/low i czy krypto wyprzedza kurs."""
     settings = load_settings(params)
-    fx = pd.read_parquet(processed_dir / "fx_daily.parquet")
-    selection = pd.read_parquet(processed_dir / "series_selection.parquet")
+    names = ("fx_daily", "series_selection", "fx_hourly", "crypto_hourly", "official_fixings")
+    fx, selection, fx_bars, crypto_bars, fixings = (
+        pd.read_parquet(processed_dir / f"{name}.parquet") for name in names
+    )
     primary = selection[selection["role"] == "primary"].set_index("currency")
     summary: dict[str, dict[str, Any]] = {}
     errors: dict[str, str] = {}
     out_dir.mkdir(parents=True, exist_ok=True)
     for cur in currency or settings.features.currencies:
         try:
-            ticker = settings.yahoo_fx.tickers[cur]
-            hourly = cached(
-                cache_dir / f"yahoo_{ticker}.parquet",
-                partial(yahoo_hourly, ticker, days),
-                refresh=refresh,
-            )
+            hourly = _hourly(fx_bars, pair=f"USD{cur}")
+            if hourly.empty:
+                raise ValueError(f"brak świec 1h USD{cur} w fx_hourly (yahoo_fx.hourly)")
             crypto_hourly = None
             if crypto and cur in primary.index:
                 venue, symbol = str(primary.loc[cur, "venue"]), str(primary.loc[cur, "symbol"])
-                crypto_hourly = cached(
-                    cache_dir / f"{venue}_{symbol.replace('/', '-')}.parquet",
-                    partial(ccxt_hourly, venue, symbol, days),
-                    refresh=refresh,
-                )
+                crypto_hourly = _hourly(crypto_bars, venue=venue, symbol=symbol)
             daily = _daily(fx, f"USD{cur}")
             daily = daily[daily.index >= hourly.index.min().tz_localize(None).normalize()]
             result = audit_currency(daily, hourly, crypto_hourly)
@@ -100,9 +92,12 @@ def fx_timing(
             typer.echo(f"  - {line}")
     table = pd.DataFrame(summary).T.rename_axis("currency")
     table.to_csv(out_dir / "summary.csv")
+    hours = audit_fixings(fixings, fx_bars)
+    hours.to_csv(out_dir / "fixings.csv", index=False)
+    typer.echo("\nKursy oficjalne: przesunięcie okna kwotowania (h) najlepiej zgodne z rynkiem")
+    typer.echo(hours.round(1).to_string(index=False))
     meta = {
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-        "days": days,
         "crypto": crypto,
         "errors": errors,
     }
@@ -116,7 +111,7 @@ def fx_timing(
     )
     audited = [str(c) for c in table.index[table["verified"].astype(bool)]]
     typer.echo(f"\nZweryfikowane (wpisz do preprocess.audited_currencies): {audited}")
-    typer.echo(f"Wyniki: {out_dir} (summary.csv, report.json)")
+    typer.echo(f"Wyniki: {out_dir} (summary.csv, fixings.csv, report.json)")
     if errors:
         raise typer.Exit(code=1)
 

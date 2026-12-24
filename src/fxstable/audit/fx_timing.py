@@ -2,7 +2,7 @@
 
 Panel zakłada, że dzienny `close` Yahoo to cena z początku doby londyńskiej, a `high`/`low` obejmują
 dobę PO tej chwili. Audyt sprawdza to na świecach godzinowych i mierzy, czy krypto wyprzedza kurs.
-Pobieranie danych jest w `fetch.py`.
+Świece pochodzą z tabel silver `fx_hourly` i `crypto_hourly`.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from fxstable.features.ops import mean_known_between
 
 TOL = pd.Timedelta(minutes=30)  # cena godzinowa "w chwili t": bar rozpoczęty w t (z tolerancją)
 DAY = pd.Timedelta(hours=24)
@@ -73,6 +75,47 @@ def snapshot_groups(
         for name, mask in masks.items()
         if mask.sum() >= 10
     }
+
+
+def fixing_curve(
+    fixings: pd.DataFrame, rate: pd.Series, shifts: Iterable[int] = range(-6, 7)
+) -> pd.DataFrame:
+    """Kurs oficjalny wobec średniego kursu rynkowego z okna kwotowania przesuniętego o k godzin.
+
+    `fixings` ma kolumny rate, quoted_from_utc i quoted_to_utc, a `rate` to kurs godzinowy z
+    indeksem = chwila, w której był znany. Minimum przy k = 0 potwierdza godziny kwotowania
+    przyjęte w `ingestion/sources/fixings.py`.
+    """
+    start, end = (pd.DatetimeIndex(fixings[c]) for c in ("quoted_from_utc", "quoted_to_utc"))
+    rows = []
+    for k in shifts:
+        move = pd.Timedelta(hours=k)
+        market = mean_known_between(rate, start + move, end + move, pd.Timedelta(hours=2))
+        diff = _bp(fixings["rate"].to_numpy(float), market.to_numpy(float))
+        rows.append({"shift_h": k, "median_bp": diff.median(), "n": len(diff)})
+    return pd.DataFrame(rows).set_index("shift_h")
+
+
+def audit_fixings(fixings: pd.DataFrame, fx_hourly: pd.DataFrame) -> pd.DataFrame:
+    """Dla każdego kursu oficjalnego: przesunięcie okna, przy którym najlepiej pasuje do rynku."""
+    rows = []
+    for (currency, source), part in fixings.groupby(["currency", "source"]):
+        bars = fx_hourly[fx_hourly["pair"] == f"USD{currency}"]
+        if bars.empty:
+            continue
+        curve = fixing_curve(part, bars.set_index("available_at_utc")["close"])
+        median = curve["median_bp"]
+        rows.append(
+            {
+                "currency": currency,
+                "source": source,
+                "best_shift_h": best_offset(curve),
+                "median_bp_at0": float(median[0]),
+                "median_bp_next": float(median.drop(0).min()),
+                "n_days": int(curve["n"][0]),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def range_convention(

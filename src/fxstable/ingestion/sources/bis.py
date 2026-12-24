@@ -14,7 +14,7 @@ from fxstable.ingestion.sources.base import (
     PlanResult,
     TextGetter,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -65,8 +65,7 @@ def plan(settings: Settings, *, now: datetime, fetch_text: TextGetter) -> PlanRe
             start = since.date() if since else settings.ingest.history_start
             params = {"format": "csv", "startPeriod": start.isoformat()}
             rows = parse_csv(fetch_text(f"{base}/D.{area}", params))
-            kept, dropped = keep_available([r for r in rows if r["area"] == area], now_utc)
-            return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+            return known_output([r for r in rows if r["area"] == area], now_utc)
 
         return Job("bis", "bis", area, BIS_POLICY_RATES, {"area": area}, fetch)
 

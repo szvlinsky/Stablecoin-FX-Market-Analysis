@@ -3,6 +3,7 @@ import pytest
 
 from fxstable.preprocessing.validate import (
     PreprocessingError,
+    check_order,
     check_unique,
     check_utc,
     panel_violations,
@@ -25,6 +26,15 @@ def test_utc_check_flags_naive_timestamps() -> None:
         }
     )
     assert "naive" in check_utc(frame, ["naive", "ok"], "x")[0]
+
+
+def test_order_check_counts_values_known_before_they_were_quoted() -> None:
+    start = pd.date_range("2026-01-05", periods=3, tz="UTC")
+    end = start + pd.Timedelta(hours=1)
+    frame = pd.DataFrame({"from": start, "to": end, "known": end})
+    assert check_order(frame, ["from", "to", "known"], "x") == []
+    frame.loc[1, "known"] = start[0]
+    assert "1 wierszy" in check_order(frame, ["from", "to", "known"], "x")[0]
 
 
 def test_raise_on_collects_violations() -> None:

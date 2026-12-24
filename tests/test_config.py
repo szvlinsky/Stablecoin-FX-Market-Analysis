@@ -12,7 +12,7 @@ def test_loads_valid_settings(make_settings: Callable[..., Settings]) -> None:
     settings = make_settings()
     assert settings.ingest.history_start.isoformat() == "2026-01-01"
     assert settings.ccxt.venues["alpha"].page_limit == 4
-    assert settings.fred.series["VIXCLS"].lag_days == 2
+    assert settings.fred.series["VIXCLS"].release == "daily"
 
 
 def test_enabled_venues_skips_disabled_ones(make_settings: Callable[..., Settings]) -> None:
@@ -42,6 +42,17 @@ def test_rejects_non_positive_page_limit(make_settings: Callable[..., Settings])
 def test_rejects_extra_pairs_for_unknown_venue(make_settings: Callable[..., Settings]) -> None:
     with pytest.raises(ValidationError, match="extra_pairs"):
         make_settings(ccxt={"extra_pairs": {"nope": ["BTC/USDT"]}})
+
+
+def test_hourly_fx_requires_a_ticker(make_settings: Callable[..., Settings]) -> None:
+    assert make_settings(yahoo_fx={"hourly": ["TRY"]}).yahoo_fx.hourly == ["TRY"]
+    with pytest.raises(ValidationError, match="bez tickera"):
+        make_settings(yahoo_fx={"hourly": ["XXX"]})
+
+
+def test_overnight_test_requires_the_official_rate(make_settings: Callable[..., Settings]) -> None:
+    with pytest.raises(ValidationError, match="official"):
+        make_settings(hypotheses={"overnight": {"calendar": "ccl"}})  # `ccl` nie ma w `rates`
 
 
 def test_rejects_unparseable_history_start(make_settings: Callable[..., Settings]) -> None:
@@ -75,11 +86,17 @@ def test_split_must_be_ordered_and_fit_the_sample(make_settings: Callable[..., S
         make_settings(split={"oos_start": "2026-02-10"})  # po końcu próby
 
 
-def test_selection_window_ends_the_day_before_oos(make_settings: Callable[..., Settings]) -> None:
-    assert make_settings().selection_end == date(2026, 1, 19)
-    assert make_settings(split={"oos_start": "2026-01-22"}).selection_end == date(2026, 1, 21)
-    base = make_settings().silver_fingerprint()
-    assert make_settings(split={"oos_start": "2026-01-22"}).silver_fingerprint() != base
+def test_selection_window_ends_with_the_training_period(
+    make_settings: Callable[..., Settings],
+) -> None:
+    base = make_settings()
+    assert base.selection_end == date(2026, 1, 14)
+    longer = make_settings(split={"initial_train_end": "2026-01-15"})
+    assert longer.selection_end == date(2026, 1, 15)
+    assert longer.silver_fingerprint() != base.silver_fingerprint()
+    # początek OOS nie wpływa na wybór giełd, więc nie zmienia wyniku silver
+    later_oos = make_settings(split={"oos_start": "2026-01-22"})
+    assert later_oos.silver_fingerprint() == base.silver_fingerprint()
 
 
 def test_repository_params_file_is_valid() -> None:

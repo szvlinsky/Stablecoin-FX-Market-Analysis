@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fxstable.features.registry import registered
+from fxstable.config import load_settings
+from fxstable.features.registry import registered, resolve
 from fxstable.features.settings import FeaturesConfig
 
 GROUP_NAMES = sorted(registered())
@@ -86,8 +87,23 @@ def test_range_volatility_matches_the_parkinson_formula(
 ) -> None:
     p = one_currency(make_panel())
     p["cr_lc_high"], p["cr_lc_low"] = np.e, 1.0  # ln(H/L) = 1 w każdym dniu
-    out = registered()["range_vol"].fn(p, config)
-    assert out["range_cr_short"].iloc[-1] == pytest.approx(1 / np.sqrt(4 * np.log(2)))
+    p["fx_prev_high"], p["fx_prev_low"] = np.e**2, 1.0
+    expected = 1 / np.sqrt(4 * np.log(2))
+    rate = registered()["fx_range"].fn(p, config)
+    crypto = registered()["crypto_range"].fn(p, config)
+    assert crypto["range_cr_short"].iloc[-1] == pytest.approx(expected)
+    assert rate["range_fx_short"].iloc[-1] == pytest.approx(2 * expected)
+    assert crypto["range_ratio_short"].iloc[-1] == pytest.approx(0.5)
+
+
+def test_model_b_differs_from_model_a_only_by_crypto_and_stablecoin_groups() -> None:
+    """Przewagi B nie może tłumaczyć cecha kalendarza ani kursu, której zabrakło w A."""
+    groups = load_settings().features.groups
+    added = set(resolve(groups, "model_b")) - set(resolve(groups, "model_a"))
+    needs = {name: registered()[name].requires for name in added}
+    crypto = ("cr", "usdc", "defillama", "fear_greed")
+    assert {name for name, columns in needs.items() if columns} == added - {"cross_venue"}
+    assert all(any(c.startswith(crypto) for c in columns) for columns in needs.values() if columns)
 
 
 def test_weekend_move_is_zero_on_ordinary_days_and_cross_venue_is_nan_without_second_venue(
@@ -95,9 +111,11 @@ def test_weekend_move_is_zero_on_ordinary_days_and_cross_venue_is_nan_without_se
 ) -> None:
     p = one_currency(make_panel())
     weekend = registered()["weekend"].fn(p, config)
-    mondays = p["date"].dt.day_of_week == 0
-    assert (weekend.loc[~mondays.to_numpy(), "weekend_move"].dropna() == 0).all()
-    assert weekend.loc[mondays.to_numpy(), "weekend_after_closed"].iloc[1:].eq(1.0).all()
+    after_closed = registered()["calendar"].fn(p, config)["cal_after_closed"]
+    mondays = (p["date"].dt.day_of_week == 0).to_numpy()
+    assert (weekend.loc[~mondays, "weekend_move"].dropna() == 0).all()
+    assert (weekend.loc[mondays, "weekend_move"].iloc[1:] != 0).all()
+    assert after_closed[mondays].iloc[1:].eq(1.0).all() and after_closed[~mondays].eq(0.0).all()
     cross = registered()["cross_venue"].fn(p.drop(columns="cr2_close"), config)
     assert cross["xv_spread"].isna().all()
 

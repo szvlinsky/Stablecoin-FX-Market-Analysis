@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 
 from fxstable.preprocessing.validate import PreprocessingError
@@ -17,10 +19,36 @@ SELECTION_COLUMNS = [
 ]  # fmt: skip
 
 
-def evaluate_candidates(stats: pd.DataFrame, cfg: SelectionConfig) -> pd.DataFrame:
-    """Dopisuje do statystyk serii: powody odrzucenia (reasons) i flagę qualifies.
+SeriesKey = tuple[str, str]  # (giełda, symbol)
+
+
+@dataclass(frozen=True)
+class VenuePicks:
+    """Giełdy jednej waluty: główna, dodatkowa i wszystkie składające się na cenę konsensusową."""
+
+    primary: SeriesKey
+    secondary: SeriesKey | None
+    consensus: list[SeriesKey]
+
+
+def _noise_ratio(premium: pd.Series, leader: pd.Series, min_days: int) -> float:
+    """Odch. std. dziennej zmiany premii / to samo dla lidera, na wspólnych dniach."""
+    changes = pd.concat([premium, leader], axis=1).dropna().diff().dropna()
+    if len(changes) < min_days:
+        return float("nan")
+    return float(changes.iloc[:, 0].std() / changes.iloc[:, 1].std())
+
+
+def evaluate_candidates(
+    stats: pd.DataFrame,
+    cfg: SelectionConfig,
+    premiums: Mapping[SeriesKey, pd.Series] | None = None,
+) -> pd.DataFrame:
+    """Dopisuje do statystyk serii: szum względem lidera, powody odrzucenia i flagę qualifies.
 
     Serie zakończone (delisting) kandydują jak inne, a migawka `active` nie wpływa na wybór.
+    `premiums` to dzienne premie serii (`daily_premiums`). Lider to giełda o największym wolumenie
+    wśród tych, które spełniają pozostałe reguły.
     """
     out = stats.copy()
     out["currency"] = out["quote"]
@@ -41,16 +69,28 @@ def evaluate_candidates(stats: pd.DataFrame, cfg: SelectionConfig) -> pd.DataFra
         ";".join(label for mask, label in masks if mask.iloc[i]) for i in range(len(out))
     ]
     out["qualifies"] = out["reasons"] == ""
+    out["noise_ratio"] = np.nan
+    known = premiums or {}
+    for _, pool in out[out["qualifies"]].groupby(["currency", "stablecoin"]):
+        ranked = pool.sort_values("vol_median", ascending=False)
+        keys = list(zip(ranked["venue"], ranked["symbol"], strict=True))
+        for index, key in zip(ranked.index[1:], keys[1:], strict=True):
+            if keys[0] in known and key in known:
+                ratio = _noise_ratio(known[key], known[keys[0]], cfg.min_noise_days)
+                out.loc[index, "noise_ratio"] = round(ratio, 2)
+    noisy = out["noise_ratio"] > cfg.max_noise_ratio
+    out.loc[noisy, "reasons"] = f"szum>{cfg.max_noise_ratio}x_lidera"
+    out["qualifies"] &= ~noisy
     return out
 
 
 def consensus_series(
-    candidates: pd.DataFrame, picks: Sequence[tuple[str, str]], currency: str, stablecoin: str
-) -> list[tuple[str, str]]:
+    candidates: pd.DataFrame, picks: Sequence[SeriesKey], currency: str, stablecoin: str
+) -> list[SeriesKey]:
     """Giełdy do ceny konsensusowej: serie spełniające reguły plus wybrane (główna, dodatkowa).
 
-    Statystyki selekcji kończą się przed OOS, ale o tym, czy giełda wchodzi do mediany w danym
-    dniu, decyduje wyłącznie dostępność jej świec as-of.
+    Statystyki selekcji kończą się wraz z treningiem, ale o tym, czy giełda wchodzi do mediany
+    w danym dniu, decyduje wyłącznie dostępność jej świec as-of.
     """
     pool = candidates[
         (candidates["currency"] == currency)
@@ -59,6 +99,20 @@ def consensus_series(
     ]
     series = [(str(v), str(s)) for v, s in zip(pool["venue"], pool["symbol"], strict=True)]
     return sorted({*series, *picks})
+
+
+def picks_for(
+    selection: pd.DataFrame, candidates: pd.DataFrame, currency: str, stablecoin: str
+) -> VenuePicks | None:
+    """Giełdy waluty z tabel series_selection i series_candidates (None = brak głównej)."""
+    chosen = selection[selection["currency"] == currency].set_index("role")
+    keys: dict[str, SeriesKey] = {
+        str(role): (str(row["venue"]), str(row["symbol"])) for role, row in chosen.iterrows()
+    }
+    if "primary" not in keys:
+        return None
+    consensus = consensus_series(candidates, list(keys.values()), currency, stablecoin)
+    return VenuePicks(keys["primary"], keys.get("secondary"), consensus)
 
 
 def choose_series(

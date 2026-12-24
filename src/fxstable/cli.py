@@ -19,7 +19,7 @@ from fxstable.config import (
     PROJECT_ROOT,
     load_settings,
 )
-from fxstable.features.cli import features_command
+from fxstable.features.cli import features_command, hypotheses_command
 from fxstable.ingestion.plans import SOURCE_NAMES, collect_plans
 from fxstable.ingestion.runner import JobResult, new_run_id, run_jobs, write_manifest
 from fxstable.ingestion.storage import RawStore
@@ -29,6 +29,7 @@ app = typer.Typer(no_args_is_help=True)
 app.add_typer(preprocess_app, name="preprocess")
 app.add_typer(audit_app, name="audit")
 app.command("features")(features_command)
+app.command("hypotheses")(hypotheses_command)
 
 
 @app.callback()
@@ -44,7 +45,7 @@ def _echo_result(result: JobResult) -> None:
         else f"pobrano={result.n_fetched} nowe={result.n_new} zmienione={result.n_changed} "
         f"bez_zmian={result.n_unchanged} {result.notes or ''}"
     )
-    typer.echo(f"{result.source:<10} {result.label:<26} {result.status:<6} {detail}")
+    typer.echo(f"{result.source:<12} {result.label:<26} {result.status:<6} {detail}")
 
 
 def _versions() -> dict[str, str]:
@@ -79,11 +80,18 @@ def ingest(
     only: Annotated[
         str | None, typer.Option(help="Tylko zadania, których etykieta zawiera ten tekst")
     ] = None,
+    full: Annotated[
+        bool, typer.Option(help="Pobierz całą historię od nowa (po zmianie reguł dostępności)")
+    ] = False,
     dry_run: Annotated[bool, typer.Option(help="Pokaż plan bez pobierania danych")] = False,
     raw_dir: Annotated[Path, typer.Option(help="Katalog raw")] = DEFAULT_RAW_DIR,
     params: Annotated[Path, typer.Option(help="Plik konfiguracji")] = DEFAULT_PARAMS_PATH,
 ) -> None:
-    """Pobiera dane przyrostowo do raw (Parquet, append-only) i zapisuje manifest."""
+    """Pobiera dane przyrostowo do raw (Parquet, append-only) i zapisuje manifest.
+
+    Kod wyjścia 1 oznacza niekompletny zrzut: błąd planu albo zadania (reszta danych jest
+    zapisana, a szczegóły są w manifeście).
+    """
     settings = load_settings(params)
     now = datetime.now(UTC)
     run_id = new_run_id(now)
@@ -104,7 +112,7 @@ def ingest(
         RawStore(raw_dir),
         run_id=run_id,
         fetched_at=now,
-        overlap_days=settings.ingest.overlap_days,
+        overlap_days=None if full else settings.ingest.overlap_days,
         workers=settings.ingest.workers,
         on_result=_echo_result,
     )
@@ -119,12 +127,17 @@ def ingest(
         results=results,
     )
     failed = [r for r in results if r.status == "error"]
+    silent = [r.label for r in results if r.status == "stale"]
     typer.echo(
         f"\nGotowe: {len(results)} zadań, błędy: {len(failed)}, "
         f"nowe rekordy: {sum(r.n_new for r in results)}, "
         f"zmienione: {sum(r.n_changed for r in results)}"
     )
     typer.echo(f"Manifest: {raw_dir / '_runs' / f'{run_id}.json'}")
+    if silent:
+        typer.echo(f"UWAGA: źródło nie oddało żadnych danych mimo historii: {silent}", err=True)
+    if failed or plan.errors:
+        raise typer.Exit(code=1)
 
 
 def _print_table(title: str, columns: list[str], rows: list[tuple[object, ...]]) -> None:

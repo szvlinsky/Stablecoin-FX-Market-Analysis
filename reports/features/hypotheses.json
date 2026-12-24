@@ -1,0 +1,63 @@
+{
+  "h1_monthly": {
+    "rows": 12969,
+    "rows_with_target": 10707,
+    "first": "2018-01-01",
+    "last": "2026-10-01",
+    "groups": {
+      "12/brak": 161,
+      "12/closed": 1293,
+      "12/open": 1827,
+      "3/brak": 183,
+      "3/closed": 1500,
+      "3/open": 2120,
+      "6/brak": 174,
+      "6/closed": 1430,
+      "6/open": 2019
+    }
+  },
+  "h2_overnight": {
+    "rows": 2559,
+    "rows_with_target": 2556,
+    "first": "2023-05-03",
+    "last": "2026-11-30",
+    "groups": {
+      "blue": 852,
+      "ccl": 852,
+      "mep": 852
+    }
+  },
+  "h3_official": {
+    "rows": 106,
+    "rows_with_target": 106,
+    "first": "2026-07-01",
+    "last": "2026-11-28",
+    "groups": {}
+  },
+  "h4_clock": {
+    "rows": 22683,
+    "rows_with_target": 22668,
+    "first": "2018-08-24",
+    "last": "2026-11-30",
+    "groups": {
+      "BRL/ecb": 1571,
+      "BRL/ptax": 1538,
+      "BRL/yahoo": 1594,
+      "COP/trm": 913,
+      "COP/yahoo": 1005,
+      "IDR/ecb": 2116,
+      "IDR/yahoo": 2150,
+      "KRW/ecb": 759,
+      "KRW/yahoo": 772,
+      "MXN/ecb": 942,
+      "MXN/yahoo": 958,
+      "PLN/ecb": 820,
+      "PLN/nbp": 807,
+      "PLN/yahoo": 835,
+      "TRY/ecb": 1774,
+      "TRY/yahoo": 1802,
+      "ZAR/ecb": 1148,
+      "ZAR/yahoo": 1164
+    }
+  }
+}

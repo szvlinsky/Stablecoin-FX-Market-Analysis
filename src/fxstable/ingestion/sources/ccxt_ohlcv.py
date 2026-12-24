@@ -19,7 +19,7 @@ from fxstable.ingestion.sources.base import (
     Job,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -46,7 +46,12 @@ class OhlcvExchange(Protocol):
     def load_markets(self) -> Any: ...
 
     def fetch_ohlcv(
-        self, symbol: str, timeframe: str, since: int | None, limit: int | None
+        self,
+        symbol: str,
+        timeframe: str,
+        since: int | None,
+        limit: int | None,
+        params: Mapping[str, Any],
     ) -> Sequence[Sequence[float]]: ...
 
 
@@ -157,6 +162,16 @@ def fetch_daily_history(
     return [by_ts[ts] for ts in sorted(by_ts)]
 
 
+def coverage_notes(candles: Sequence[Sequence[float]], end_ms: int, step_ms: int) -> dict[str, int]:
+    """Braki do manifestu: puste miejsca w środku serii i odległość ostatniej świecy od końca."""
+    if not candles:
+        return {}
+    first, last = int(candles[0][0]), int(candles[-1][0])
+    missing = (last - first) // step_ms + 1 - len(candles)
+    behind = (end_ms - step_ms - last) // step_ms
+    return {name: n for name, n in (("missing", missing), ("behind_end", behind)) if n > 0}
+
+
 def candles_to_rows(
     venue: str,
     market: MarketInfo,
@@ -195,28 +210,31 @@ def _ohlcv_job(
     history_start: datetime,
     now: datetime,
     page_limit: int | None,
+    page_window: int | None,
     retry_on: tuple[type[BaseException], ...],
     sleep: Callable[[float], None],
     timeframe: str = TIMEFRAME,
 ) -> Job:
+    step_ms = STEP_MS[timeframe]
+    window_ms = page_window * step_ms if page_window else None
+    skip_ms = window_ms or (SKIP_MS if timeframe == TIMEFRAME else SKIP_HOURLY_MS)
+
     def fetch_page(since_ms: int) -> Sequence[Sequence[float]]:
+        # ccxt przekazuje Indodax parametr `until` bez przeliczania, dlatego w sekundach
+        params = {"until": (since_ms + window_ms) // 1000} if window_ms else {}
         return with_retry(
-            lambda: exchange.fetch_ohlcv(market.symbol, timeframe, since_ms, page_limit),
+            lambda: exchange.fetch_ohlcv(market.symbol, timeframe, since_ms, page_limit, params),
             retry_on=retry_on,
             sleep=sleep,
         )
 
     def fetch(since: datetime | None) -> FetchOutput:
-        start = since or history_start
+        end_ms = to_ms(day_start(now.date()))
         candles = fetch_daily_history(
-            fetch_page,
-            to_ms(start),
-            to_ms(day_start(now.date())),
-            skip_ms=SKIP_MS if timeframe == TIMEFRAME else SKIP_HOURLY_MS,
-            step_ms=STEP_MS[timeframe],
+            fetch_page, to_ms(since or history_start), end_ms, skip_ms=skip_ms, step_ms=step_ms
         )
-        kept, dropped = keep_available(candles_to_rows(venue, market, candles, timeframe), now)
-        return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+        rows = candles_to_rows(venue, market, candles, timeframe)
+        return known_output(rows, now, coverage_notes(candles, end_ms, step_ms))
 
     partition = {"timeframe": timeframe, "venue": venue, "symbol": market.symbol}
     label = f"{venue} {market.symbol}" + ("" if timeframe == TIMEFRAME else f" {timeframe}")
@@ -275,7 +293,8 @@ def plan(
         except Exception as exc:
             errors[f"ccxt:{name}"] = f"[{classify_error(exc)}] {short_message(exc)}"
             continue
-        for symbol in missing:
+        listed = {pair.symbol for pair in pairs}
+        for symbol in [*missing, *(s for s in venue_cfg.hourly_pairs if s not in listed)]:
             errors[f"ccxt:{name} {symbol}"] = "para nie jest notowana na giełdzie"
         jobs.append(_markets_job(name, pairs))
         jobs.extend(
@@ -286,11 +305,13 @@ def plan(
                 history_start=history_start,
                 now=now_utc,
                 page_limit=venue_cfg.page_limit,
+                page_window=venue_cfg.page_window,
                 retry_on=retry_on,
                 sleep=sleep,
                 timeframe=timeframe,
             )
-            for timeframe in ((TIMEFRAME, HOURLY) if venue_cfg.hourly else (TIMEFRAME,))
+            for timeframe in (TIMEFRAME, HOURLY)
             for pair in pairs
+            if timeframe == TIMEFRAME or venue_cfg.hourly or pair.symbol in venue_cfg.hourly_pairs
         )
     return PlanResult(jobs, errors)

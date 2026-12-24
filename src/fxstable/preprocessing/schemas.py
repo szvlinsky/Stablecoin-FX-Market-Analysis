@@ -47,12 +47,44 @@ SERIES_SELECTION: Schema = {
     "vol_median": "float", "first_day": "any", "last_day": "any", "source": "str",
 }  # fmt: skip
 
+CRYPTO_HOURLY: Schema = {
+    "venue": "str", "symbol": "str", "base": "str", "quote": "str",
+    "open_time_utc": "any", "available_at_utc": "any",
+    "open": "float", "high": "float", "low": "float", "close": "float", "volume": "float",
+}  # fmt: skip
+
+FX_HOURLY: Schema = {
+    "pair": "str", "open_time_utc": "any", "available_at_utc": "any",
+    "open": "float", "high": "float", "low": "float", "close": "float",
+}  # fmt: skip
+
+OFFICIAL_FIXINGS: Schema = {
+    "source": "str", "currency": "str", "date": "any", "rate": "float",
+    "quoted_from_utc": "any", "quoted_to_utc": "any", "available_at_utc": "any",
+}  # fmt: skip
+
+MONTHLY_RATES: Schema = {
+    "currency": "str", "country": "str", "month": "any",
+    "premium_pct": "float", "parallel_rate": "float", "official_rate": "float",
+    "volume_decile": "float", "openness": "float", "available_at_utc": "any",
+}  # fmt: skip
+
+P2P_PRICES: Schema = {
+    "platform": "str", "fiat": "str", "time_utc": "any",
+    "buy": "float", "sell": "float", "mid": "float", "available_at_utc": "any",
+}  # fmt: skip
+
 SCHEMAS: dict[str, Schema] = {
     "crypto_daily": CRYPTO_DAILY,
     "fx_daily": FX_DAILY,
     "reference_daily": REFERENCE_DAILY,
     "series_stats": SERIES_STATS,
     "series_selection": SERIES_SELECTION,
+    "crypto_hourly": CRYPTO_HOURLY,
+    "fx_hourly": FX_HOURLY,
+    "official_fixings": OFFICIAL_FIXINGS,
+    "monthly_rates": MONTHLY_RATES,
+    "p2p_prices": P2P_PRICES,
 }
 
 _CASTS: dict[str, Any] = {"float": "float64", "int": "int64", "bool": "bool"}

@@ -1,4 +1,4 @@
-"""Świece dobowe w dobie UTC: serie z godzinowym raw są składane z godzin."""
+"""Świece dobowe w dobie UTC: giełdy z inną dobą są składane ze świec godzinowych."""
 
 from __future__ import annotations
 
@@ -10,16 +10,20 @@ SERIES = ["venue", "symbol"]
 
 
 def utc_daily(candles: pd.DataFrame) -> pd.DataFrame:
-    """Zwraca świece 1d; dla serii z danymi 1h zastępuje je dobą UTC złożoną z godzin.
+    """Zwraca świece 1d; serie, których doba nie zaczyna się o 00:00 UTC, składa z godzin.
 
     Doba Bitso kończy się o 06:00 UTC, a Bithumb o 15:00, więc o 00:00 UTC ostatnia zamknięta
     świeca dzienna ma tam 18 i 9 godzin. Premia liczona z takiej ceny mierzy ruch kursu z tego
-    czasu, a nie rynek stablecoina. Świec obu rodzajów nie mieszamy w jednej serii.
+    czasu, a nie rynek stablecoina. Świec obu rodzajów nie mieszamy w jednej serii, a serie
+    z dobą UTC zostają bez zmian, nawet gdy w raw są też ich godziny (dane do testów godzin).
     """
     if candles.empty:
         return candles
     daily = candles[candles["timeframe"] == DAILY]
     hourly = candles[candles["timeframe"] == HOURLY].sort_values([*SERIES, "open_time_utc"])
+    shifted = daily.assign(hour=daily["open_time_utc"].dt.hour).groupby(SERIES)["hour"].max()
+    in_utc = shifted[shifted == 0].index
+    hourly = hourly[~pd.MultiIndex.from_frame(hourly[SERIES]).isin(in_utc)]
     if hourly.empty:
         return daily.reset_index(drop=True)
     day = hourly["open_time_utc"].dt.floor("D").rename("day")

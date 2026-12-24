@@ -1,9 +1,20 @@
-"""Serie z FRED (VIX, szeroki indeks dolara). Wymaga klucza API w zmiennej środowiskowej."""
+"""Serie z FRED (VIX, stopy USA, indeksy dolara). Wymaga klucza API w zmiennej środowiskowej.
+
+FRED podaje datę obserwacji, a nie publikacji, więc chwilę dostępności wyznacza kalendarz wydań:
+serie dzienne (H.15, VIX) ukazują się następnego dnia roboczego USA, indeksy dolara (H.10)
+w poniedziałek po tygodniu obserwacji, a ceny ropy EIA w środę. Święto przesuwa wydanie na kolejny
+dzień roboczy. Przyjmujemy początek doby UTC PO dniu wydania, bo godzina bywa późna (16:15 w Nowym
+Jorku).
+"""
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
+
+import pandas as pd
+from pandas.tseries.holiday import USFederalHolidayCalendar
+from pandas.tseries.offsets import CustomBusinessDay
 
 from fxstable.ingestion.datasets import FRED
 from fxstable.ingestion.sources.base import (
@@ -12,19 +23,31 @@ from fxstable.ingestion.sources.base import (
     JsonGetter,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
     from fxstable.config import Settings
 
 
-def parse_observations(series_id: str, payload: Any, lag_days: int) -> list[dict[str, Any]]:
-    """Mapuje odpowiedź series/observations. Wartość '.' (brak) jest pomijana.
+US_BUSINESS_DAY = CustomBusinessDay(calendar=USFederalHolidayCalendar())
+RELEASE_WEEKDAY = {"monday": 0, "wednesday": 2}
 
-    available_at = data obserwacji + lag_days: reguła konserwatywna z konfiguracji,
-    a nie zaobserwowany moment publikacji.
-    """
+
+def available_at(day: date, release: str) -> datetime:
+    """Chwila, od której obserwacja z dnia `day` jest znana (reguły w opisie modułu)."""
+    observed = pd.Timestamp(day)
+    if release == "daily":
+        published = observed + US_BUSINESS_DAY
+    else:
+        next_monday = observed + pd.Timedelta(days=7 - observed.weekday())
+        planned = next_monday + pd.Timedelta(days=RELEASE_WEEKDAY[release])
+        published = US_BUSINESS_DAY.rollforward(planned)
+    return day_start(published.date()) + timedelta(days=1)
+
+
+def parse_observations(series_id: str, payload: Any, release: str) -> list[dict[str, Any]]:
+    """Mapuje odpowiedź series/observations. Wartość '.' (brak) jest pomijana."""
     try:
         observations = payload["observations"]
     except (KeyError, TypeError) as exc:
@@ -41,7 +64,7 @@ def parse_observations(series_id: str, payload: Any, lag_days: int) -> list[dict
                     "series_id": series_id,
                     "date": day,
                     "value": float(raw_value),
-                    "available_at_utc": day_start(day) + timedelta(days=lag_days),
+                    "available_at_utc": available_at(day, release),
                 }
             )
         except (KeyError, TypeError, ValueError) as exc:
@@ -58,7 +81,7 @@ def plan(
     now_utc = now.astimezone(UTC)
     url = f"{cfg.base_url.rstrip('/')}/series/observations"
 
-    def job(series_id: str, lag_days: int) -> Job:
+    def job(series_id: str, release: str) -> Job:
         def fetch(since: datetime | None) -> FetchOutput:
             start = since.date() if since else settings.ingest.history_start
             params = {
@@ -67,10 +90,9 @@ def plan(
                 "file_type": "json",
                 "observation_start": start.isoformat(),
             }
-            rows = parse_observations(series_id, fetch_json(url, params), lag_days)
-            kept, dropped = keep_available(rows, now_utc)
-            return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+            rows = parse_observations(series_id, fetch_json(url, params), release)
+            return known_output(rows, now_utc)
 
         return Job("fred", "fred", series_id, FRED, {"series_id": series_id}, fetch)
 
-    return PlanResult([job(sid, c.lag_days) for sid, c in cfg.series.items()], {})
+    return PlanResult([job(sid, c.release) for sid, c in cfg.series.items()], {})

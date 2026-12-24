@@ -83,7 +83,10 @@ def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
 
     bad_tick: skok powyżej progu `jump_log.fx`, po którym następnego dnia kurs wraca niemal
     dokładnie (suma obu zwrotów < 20% skoku). To błąd notowania, nie zdarzenie rynkowe
-    (np. USDZAR 2024-11-15: 14,86 zamiast 18,2); panel pomija takie obserwacje.
+    (np. USDZAR 2024-11-15: 14,86 zamiast 18,2, przy cenie USDT/ZAR bez zmian); panel pomija takie
+    obserwacje. Flaga dnia d korzysta ze zwrotu z dnia d+1, więc nie wolno jej użyć jako cechy.
+    Panel jej nie zawiera: usuwa tylko sam wiersz d, a cechy z dni d+1 i późniejszych liczone są
+    wtedy, gdy błąd jest już rozpoznany.
     """
     df = fx.sort_values(["pair", "date"]).drop_duplicates(["pair", "date"], keep="last")
     df = df.reset_index(drop=True)

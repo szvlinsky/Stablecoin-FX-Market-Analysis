@@ -44,6 +44,16 @@ def _parkinson_var(high: pd.Series, low: pd.Series) -> pd.Series:
     return log_range * log_range / float(4 * np.log(2))
 
 
+def _root_mean(variance: pd.Series, window: int) -> pd.Series:
+    """Zmienność z okna: pierwiastek średniej dziennych wariancji."""
+    mean = variance.rolling(window).mean()
+    return pd.Series(np.sqrt(mean), index=mean.index)
+
+
+def _after_closed(p: pd.DataFrame) -> pd.Series:
+    return pd.Series(p["date"].diff().dt.days >= 3, index=p.index)
+
+
 @feature_group("base")
 def base(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
     """Opóźnione zwroty, momentum i zmienność własnego kursu (poziomu celu)."""
@@ -54,6 +64,22 @@ def base(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
         cols[f"mom_{name}"] = lv.diff(n)
         cols[f"vol_{name}"] = r1.rolling(n).std()
     return _frame("base", cols)
+
+
+@feature_group("fx_range", requires=("fx_prev_high", "fx_prev_low"))
+def fx_range(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
+    """Zmienność Parkinsona kursu z ostatnich zakończonych barów (okno krótkie i średnie)."""
+    daily = _parkinson_var(p["fx_prev_high"], p["fx_prev_low"])
+    w = cfg.windows
+    return _frame(
+        "range", {"fx_short": _root_mean(daily, w.short), "fx_medium": _root_mean(daily, w.medium)}
+    )
+
+
+@feature_group("calendar")
+def calendar(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
+    """Pierwszy dzień po przerwie w notowaniach kursu (weekend lub święto)."""
+    return _frame("cal", {"after_closed": _after_closed(p).astype(float)})
 
 
 @feature_group("risk", requires=("fred_vixcls",))
@@ -234,21 +260,20 @@ def peg(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
     )  # fmt: skip
 
 
-@feature_group("range_vol", requires=("cr_lc_high", "cr_lc_low", "fx_prev_high", "fx_prev_low"))
-def range_vol(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
-    """Zmienność Parkinsona z zakresu dziennego (kurs: ostatni zakończony bar)."""
-    cr, fx = (
-        _parkinson_var(p["cr_lc_high"], p["cr_lc_low"]),
-        _parkinson_var(p["fx_prev_high"], p["fx_prev_low"]),
-    )
-    cols = {}
-    for name, n in (("short", cfg.windows.short), ("medium", cfg.windows.medium)):
-        cols[f"cr_{name}"], cols[f"fx_{name}"] = (
-            np.sqrt(cr.rolling(n).mean()),
-            np.sqrt(fx.rolling(n).mean()),
-        )
-    cols["ratio_short"] = cols["cr_short"] / cols["fx_short"].where(cols["fx_short"] > 0)
-    return _frame("range", cols)
+@feature_group("crypto_range", requires=("cr_lc_high", "cr_lc_low", "fx_prev_high", "fx_prev_low"))
+def crypto_range(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
+    """Zmienność Parkinsona ceny USDT oraz jej stosunek do zmienności kursu."""
+    w = cfg.windows
+    crypto = _parkinson_var(p["cr_lc_high"], p["cr_lc_low"])
+    short = _root_mean(crypto, w.short)
+    rate = _root_mean(_parkinson_var(p["fx_prev_high"], p["fx_prev_low"]), w.short)
+    return _frame(
+        "range",
+        {
+            "cr_short": short, "cr_medium": _root_mean(crypto, w.medium),
+            "ratio_short": short / rate.where(rate > 0),
+        },
+    )  # fmt: skip
 
 
 @feature_group("sentiment", requires=("fear_greed_index",))
@@ -260,10 +285,9 @@ def sentiment(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
 
 @feature_group("weekend", requires=("cr_lc_close",))
 def weekend(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
-    """Ruch krypto w czasie, gdy rynek walutowy był zamknięty (odstęp między dniami >= 3)."""
-    after = p["date"].diff().dt.days >= 3
-    move = safe_log(p["cr_lc_close"]).diff().where(after, 0.0)
-    return _frame("weekend", {"move": move, "after_closed": after.astype(float)})
+    """Ruch ceny USDT w czasie, gdy rynek walutowy był zamknięty (odstęp między dniami >= 3)."""
+    move = safe_log(p["cr_lc_close"]).diff().where(_after_closed(p), 0.0)
+    return _frame("weekend", {"move": move})
 
 
 @feature_group("cross_venue")

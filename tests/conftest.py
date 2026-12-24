@@ -29,7 +29,25 @@ BASE: dict[str, Any] = {
     "fred": {
         "base_url": "https://example.test/fred",
         "api_key_env": "FRED_API_KEY",
-        "series": {"VIXCLS": {"lag_days": 2}},
+        "series": {"VIXCLS": {"release": "daily"}},
+    },
+    "fixings": {
+        "ecb_url": "https://example.test/ecb.zip",
+        "ecb_currencies": ["TRY"],
+        "ptax_url": "https://example.test/ptax",
+        "nbp_url": "https://example.test/nbp",
+        "trm_url": "https://example.test/trm.json",
+    },
+    "imf": {
+        "cper_url": "https://example.test/cper",
+        "kaopen_url": "https://example.test/kaopen.dta",
+    },
+    "bolivia": {"base_url": "https://example.test/bolivia"},
+    "p2p": {
+        "fiats": ["ARS"],
+        "yadio_url": "https://example.test/yadio",
+        "binance_url": "https://example.test/ads",
+        "criptoya_url": "https://example.test/criptoya",
     },
     "bis": {
         "base_url": "https://example.test/bis",
@@ -69,6 +87,35 @@ BASE: dict[str, Any] = {
         },
         "max_age_days": {"ccxt": 3},
     },
+    "hypotheses": {
+        "monthly": {
+            "horizons": [3, 6],
+            "premium_threshold_pct": 5,
+            "closed_below": 0.5,
+            "event_months": 3,
+            "event_size_pct": 10,
+        },
+        "overnight": {
+            "currency": "ARS",
+            "start": "2024-01-03",
+            "close_hour_utc": 20,
+            "origin_hour_utc": 13,
+            "calendar": "mep",
+            "rates": {
+                "mep": "argentina_mep",
+                "blue": "bluelytics_blue",
+                "official": "bluelytics_oficial",
+            },
+        },
+        "official": {
+            "currency": "BOB",
+            "source": "bolivia",
+            "platform": "binance_p2p",
+            "start": "2024-01-20",
+            "origin_hour_utc": 12,
+        },
+        "clock": {"currencies": ["BRL"], "window": 21, "max_change_pct": 5},
+    },
 }
 
 
@@ -92,7 +139,17 @@ def make_settings() -> Callable[..., Settings]:
 
 
 GROUPS = {
-    "model_a": ["base", "risk", "us_macro", "global_risk", "carry", "commodities", "parallel"],
+    "model_a": [
+        "base",
+        "fx_range",
+        "calendar",
+        "risk",
+        "us_macro",
+        "global_risk",
+        "carry",
+        "commodities",
+        "parallel",
+    ],
     "model_b": [
         "model_a",
         "premium",
@@ -100,7 +157,7 @@ GROUPS = {
         "supply",
         "supply_chain",
         "peg",
-        "range_vol",
+        "crypto_range",
         "sentiment",
         "weekend",
         "cross_venue",

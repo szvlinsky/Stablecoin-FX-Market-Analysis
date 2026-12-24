@@ -137,6 +137,23 @@ def test_reference_uses_publication_lag_and_reports_age() -> None:
     assert day["fred_vixcls_age_d"] == 1.0
 
 
+def test_weekly_release_gives_the_latest_of_the_days_published_together() -> None:
+    days = pd.bdate_range("2026-01-05", "2026-01-30")
+    monday_after = days + pd.to_timedelta(8 - days.day_of_week, unit="D")  # wtorek 00:00 UTC
+    raw = pd.DataFrame(
+        {
+            "series_id": "DTWEXEMEGS", "date": days, "value": [float(d.day) for d in days],
+            "available_at_utc": monday_after.tz_localize("UTC"),
+        }
+    ).sample(frac=1, random_state=1)  # fmt: skip
+    reference = standardize_reference({"fred": raw}, make_settings().flags)
+    shuffled = reference.sample(frac=1, random_state=2)
+    panel = build(reference=shuffled)
+    assert row(panel, "2026-01-13")["fred_dtwexemegs"] == 9.0  # piątek 9.01, nie poniedziałek 5.01
+    assert row(panel, "2026-01-19")["fred_dtwexemegs"] == 9.0
+    assert row(panel, "2026-01-20")["fred_dtwexemegs"] == 16.0
+
+
 def test_fx_is_the_value_of_the_decision_date_and_missing_days_stay_missing() -> None:
     panel = build(fx=fx_frame(skip=["2026-01-14"]))
     assert row(panel, "2026-01-14")["currency"] == "TRY"
@@ -213,21 +230,39 @@ def test_panel_carries_ranges_for_volatility_features() -> None:
     assert "fx_high" not in panel.columns and "fx_low" not in panel.columns
 
 
+def ended_primary() -> pd.DataFrame:
+    """Giełda główna wycofuje parę po 14.01, a dodatkowa notuje dalej, o 1 drożej."""
+    crypto = crypto_frame()
+    crypto.loc[(crypto["venue"] == "okx") & (crypto["symbol"] == "USDT/TRY"), "close"] += 1.0
+    main = (crypto["venue"] == "binance") & (crypto["symbol"] == "USDT/TRY")
+    return crypto[~(main & (crypto["date"] > pd.Timestamp("2026-01-14", tz="UTC")))]
+
+
 def test_values_older_than_max_age_are_masked_but_age_stays_visible() -> None:
-    thin = crypto_frame()
-    thin = thin[
-        ~(
-            (thin["venue"] == "binance")
-            & (thin["symbol"] == "USDT/TRY")
-            & (thin["date"] > pd.Timestamp("2026-01-14", tz="UTC"))
-        )
-    ]
-    panel = build(make_settings(max_age_days={"ccxt": 3}), crypto=thin)
+    panel = build(crypto=ended_primary(), secondary=None)
     assert row(panel, "2026-01-15")["cr_lc_close"] == 114.0  # świeca z 14.01, wiek 0
     stale = row(panel, "2026-01-26")  # ostatnia świeca z 14.01: wiek ponad 3 dni
-    assert pd.isna(stale["cr_lc_close"])
-    assert stale["cr_lc_age_d"] > 3
-    assert not pd.isna(stale["cr2_close"])  # druga giełda działa dalej
+    assert pd.isna(stale["cr_lc_close"]) and pd.isna(stale["cr_lc_venue"])
+    assert stale["cr_lc_age_d"] > 3 and not stale["has_crypto"]
+
+
+def test_secondary_venue_takes_over_when_the_primary_one_goes_silent() -> None:
+    panel = build(crypto=ended_primary())
+    waiting = row(panel, "2026-01-16")  # główna milczy dopiero od doby: jej cena wciąż obowiązuje
+    assert (waiting["cr_lc_venue"], waiting["cr_lc_close"]) == ("binance", 114.0)
+    replaced = row(panel, "2026-01-26")  # świeca okx z 25.01
+    assert (replaced["cr_lc_venue"], replaced["cr_lc_close"]) == ("okx", 126.0)
+    assert replaced["cr_lc_high"] == 125.0 and replaced["cr_lc_age_d"] == 0.0
+    assert pd.isna(replaced["cr2_close"])  # nie ma już drugiej giełdy do porównania
+    assert sum(panel_violations(panel).values()) == 0
+
+
+def test_switch_to_the_secondary_venue_does_not_depend_on_later_data() -> None:
+    cutoff = pd.Timestamp("2026-01-20", tz="UTC")
+    full = build(crypto=ended_primary())
+    early = build(crypto=ended_primary(), cutoff=cutoff)
+    expected = full[full["origin_utc"] <= cutoff].reset_index(drop=True)
+    pd.testing.assert_frame_equal(early, expected)
 
 
 def test_without_secondary_there_are_no_secondary_columns() -> None:

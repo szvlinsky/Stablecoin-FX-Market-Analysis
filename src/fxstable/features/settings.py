@@ -1,19 +1,18 @@
-"""Ustawienia gold: sekcja `features` w params.yaml."""
+"""Ustawienia gold: sekcje `features` (panel dzienny) i `hypotheses` (tabele testów pracy)."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
+
+from fxstable.strict import Strict
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class Windows(_Strict):
+class Windows(Strict):
     """Okna w wierszach z obserwowanym kursem (dniach roboczych)."""
 
     short: int = Field(default=5, ge=2)
@@ -27,11 +26,11 @@ class Windows(_Strict):
         return self
 
 
-class ScopeConfig(_Strict):
+class ScopeConfig(Strict):
     currencies: list[str] = Field(min_length=1)
 
 
-class FeaturesConfig(_Strict):
+class FeaturesConfig(Strict):
     horizons: list[int] = Field(min_length=1)  # cele zwrotu: log(L_{t+h} / L_t)
     vol_horizons: list[int] = []  # cele zmienności (podzbiór horizons, h >= 2)
     scopes: dict[str, ScopeConfig] = Field(min_length=1)  # zakresy modeli (gold liczy ich sumę)
@@ -78,3 +77,56 @@ class FeaturesConfig(_Strict):
     def lookback_rows(self) -> int:
         """Najdłuższa historia wsteczna potrzebna cechom (wiersze)."""
         return max(self.windows.long, max(self.lags)) + 1
+
+
+class MonthlyTest(Strict):
+    """H1: miesięczna premia krypto a późniejsza zmiana kursu oficjalnego (MFW, 59 walut)."""
+
+    horizons: list[int] = Field(min_length=1)  # miesiące
+    premium_threshold_pct: float = Field(gt=0)  # mediana 12-mies. premii powyżej progu = "high"
+    closed_below: float = Field(gt=0, lt=1)  # indeks Chinna-Ito poniżej = rachunek zamknięty
+    event_months: int = Field(ge=1)  # duża dewaluacja: osłabienie o ponad event_size_pct
+    event_size_pct: float = Field(gt=0)  # w ciągu event_months
+
+
+class OvernightTest(Strict):
+    """H2: ruch USDT przy zamkniętym rynku a zmiana kursu równoległego na następnej sesji."""
+
+    currency: str
+    start: date  # pierwsza sesja (początek danych godzinowych)
+    close_hour_utc: int = Field(ge=0, le=23)  # chwila notowania kursów lokalnych
+    origin_hour_utc: int = Field(ge=0, le=23)  # chwila wydania prognozy, przed otwarciem rynku
+    calendar: str  # kurs, którego nowe notowania wyznaczają dni sesyjne
+    rates: dict[str, str]  # nazwa -> seria reference_daily; wymagany kurs `official`
+
+    @model_validator(mode="after")
+    def _known_rates(self) -> Self:
+        if not {"official", self.calendar} <= set(self.rates):
+            raise ValueError("overnight.rates: wymagane `official` i kurs z `calendar`")
+        return self
+
+
+class OfficialTest(Strict):
+    """H3: cena P2P z rana poprzedniego dnia a kurs oficjalny banku centralnego (Boliwia)."""
+
+    currency: str
+    source: str  # źródło kursu w official_fixings
+    platform: str  # platforma ofert w p2p_prices
+    start: date  # pierwszy dzień kursu wyznaczanego z transakcji rynkowych
+    origin_hour_utc: int = Field(ge=0, le=23)
+
+
+class ClockTest(Strict):
+    """H4: ta sama premia policzona po dacie i w chwili kwotowania kursu."""
+
+    currencies: list[str] = Field(min_length=1)
+    window: int = Field(ge=10)  # premia jako odchylenie od średniej z tylu poprzednich notowań
+    # większa dzienna zmiana kursu (albo jej brak) to notowanie podejrzane, pomijane w teście
+    max_change_pct: float = Field(gt=0)
+
+
+class HypothesesConfig(Strict):
+    monthly: MonthlyTest
+    overnight: OvernightTest
+    official: OfficialTest
+    clock: ClockTest
