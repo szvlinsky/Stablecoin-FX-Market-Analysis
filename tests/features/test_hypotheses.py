@@ -60,7 +60,7 @@ def usdt(days: int = 60, start: str = "2024-01-01", seed: int = 5) -> pd.Series:
     return pd.Series(1000 * np.exp(np.cumsum(steps)), index=index)
 
 
-# --- H1 ---------------------------------------------------------------------------------
+# --- monthly ----------------------------------------------------------------------------
 
 
 def test_monthly_target_starts_after_the_month_of_the_features(monthly: MonthlyTest) -> None:
@@ -111,7 +111,7 @@ def test_devaluation_is_counted_only_after_the_next_month(monthly: MonthlyTest) 
     assert event.iloc[-4:].isna().all() and event.iloc[:-4].notna().all()
 
 
-# --- H2 ---------------------------------------------------------------------------------
+# --- overnight --------------------------------------------------------------------------
 
 
 def test_sessions_are_weekdays_with_a_new_quote() -> None:
@@ -157,7 +157,7 @@ def test_local_context_uses_only_previous_sessions() -> None:
     assert not np.allclose(first.iloc[41:46], second.iloc[41:46])
 
 
-# --- H3 ---------------------------------------------------------------------------------
+# --- official ---------------------------------------------------------------------------
 
 
 def test_official_rate_forecast_uses_p2p_from_the_previous_morning() -> None:
@@ -172,7 +172,7 @@ def test_official_rate_forecast_uses_p2p_from_the_previous_morning() -> None:
     assert not first.loc[~known, "gap"].equals(second.loc[~known, "gap"])
 
 
-# --- H4 ---------------------------------------------------------------------------------
+# --- clock ------------------------------------------------------------------------------
 
 
 def lagged_market(premium_noise: float = 0.1) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
@@ -306,10 +306,10 @@ def test_tables_have_unique_keys_and_results_known_after_the_forecast(
         assert spec.columns("B")[: len(spec.baseline)] == spec.columns("A")
         known = table.dropna(subset=["resolved"])
         assert len(known) > 20 and (known["resolved"] > known["origin"]).all()
-    assert set(tables["h4_clock"]["source"]) == {"yahoo", "ptax"}
-    assert set(tables["h2_overnight"]["rate"]) == {"mep", "blue"}
-    assert tables["h3_official"]["date"].min() == pd.Timestamp("2024-01-20") + 3 * DAY
-    assert tables["h3_official"]["date"].dt.day_of_week.between(1, 5).all()
+    assert set(tables["clock"]["source"]) == {"yahoo", "ptax"}
+    assert set(tables["overnight"]["rate"]) == {"mep", "blue"}
+    assert tables["official"]["date"].min() == pd.Timestamp("2024-01-20") + 3 * DAY
+    assert tables["official"]["date"].dt.day_of_week.between(1, 5).all()
 
 
 def test_features_of_every_table_ignore_data_that_were_not_yet_available(
@@ -339,10 +339,10 @@ def test_stage_writes_tables_and_a_report(
     for name, table in silver.items():
         table.to_parquet(paths.processed_dir / f"{name}.parquet", index=False)
     report = hy.run_hypotheses(make_settings(), paths)
-    assert {path.stem for path in paths.features_dir.glob("*.parquet")} == set(hy.TABLES)
+    assert {path.stem for path in paths.hypothesis("clock").parent.iterdir()} == set(hy.TABLES)
     saved = (paths.reports_dir / "hypotheses.json").read_bytes()
     assert json.loads(saved) == report and b"\r" not in saved
-    assert set(report["h1_monthly"]["groups"]) == {"3/closed", "3/brak", "6/closed", "6/brak"}
+    assert set(report["monthly"]["groups"]) == {"3/closed", "3/brak", "6/closed", "6/brak"}
 
 
 def test_missing_venue_or_candles_fail_with_a_hint(silver: dict[str, pd.DataFrame]) -> None:

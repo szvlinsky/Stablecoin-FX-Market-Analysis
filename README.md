@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|---|
 | **raw** | `ingest` | Odpowiedzi źródeł. Tylko dopisywane: korekta w źródle to nowa wersja rekordu z czasem pobrania. | Nie nadpisuje i nie usuwa. |
 | **silver** | `select`, `standardize`, `panel` | Czas UTC, najnowsza wersja rekordu, flagi jakości, wybór giełd, panel dzienny *as-of* i osobne tabele do testów hipotez. | Nie poprawia wartości, tylko je oznacza. |
-| **gold** | `features`, `hypotheses` | Cechy i cele panelu dziennego oraz jedna tabela na hipotezę. | Nie skaluje i nie dzieli danych na próby. |
+| **gold** | `features`, `hypotheses` | Cechy i cele panelu dziennego oraz jedna tabela na każdy test. | Nie skaluje i nie dzieli danych na próby. |
 
 ## Uruchomienie
 
@@ -53,17 +53,17 @@ Nieudane pobranie kończy komendę kodem 1 i ma status `error` w manifeście `da
 Wszystkie ustawienia są w [params.yaml](params.yaml). Sprawdza je `fxstable.config.Settings` (nieznany klucz to błąd),
 a DVC śledzi, od których zależy dany etap.
 
-## Tabele gold
+## Tabele gold i hipotezy
 
-| Tabela | Jeden wiersz to | Pytanie |
-|---|---|---|
-| `dataset` | waluta i dzień | Czy cechy stablecoinów poprawiają prognozę kursu na 1, 5 i 21 dni? |
-| `h1_monthly` | horyzont, waluta i miesiąc | Czy wysoka premia poprzedza osłabienie kursu oficjalnego (59 walut, dane MFW)? |
-| `h2_overnight` | kurs i dzień sesji | Czy zmiana USDT/ARS między sesjami zapowiada kurs MEP, CCL i blue na następnej sesji? |
-| `h3_official` | dzień | Czy poranna cena P2P zapowiada kurs banku centralnego Boliwii na następny dzień? |
-| `h4_clock` | waluta, źródło kursu i dzień | Ile „przewidywalności” powstaje z łączenia danych po dacie zamiast po godzinie? |
+| Hipoteza | Tabela | Jeden wiersz to | Pytanie |
+|---|---|---|---|
+| H1: rynek otwarty | `dataset` | waluta i dzień | Czy cechy stablecoinów poprawiają prognozę kursu na 1, 5 i 21 dni? |
+| H1: rynek otwarty | `hypotheses/clock` | waluta, źródło kursu i dzień | Ile „przewidywalności” powstaje z łączenia danych po dacie zamiast po godzinie? |
+| H2: zamknięty rachunek kapitałowy | `hypotheses/monthly` | horyzont, waluta i miesiąc | Czy wysoka premia poprzedza osłabienie kursu oficjalnego (59 walut, dane MFW)? |
+| H3: rynek zamknięty w nocy | `hypotheses/overnight` | kurs i dzień sesji | Czy zmiana USDT/ARS między sesjami zapowiada kurs MEP, CCL i blue na następnej sesji? |
+| H4: kurs ustalany urzędowo | `hypotheses/official` | dzień | Czy poranna cena P2P zapowiada kurs banku centralnego Boliwii na następny dzień? |
 
-Klucze, kolumny znające przyszłość oraz cechy modeli A i B każdej tabeli hipotezy opisuje słownik `TABLES`
+Klucze, kolumny znające przyszłość oraz cechy modeli A i B każdej tabeli `hypotheses/` opisuje słownik `TABLES`
 w [hypotheses.py](src/fxstable/features/hypotheses.py). Cechy panelu dziennego opisuje `data/features/dictionary.csv`.
 
 ## Eksperyment w kilku liniach
@@ -79,11 +79,11 @@ from fxstable.features.hypotheses import TABLES
 from fxstable.modeling.evaluation import recursive_forecast, score
 from fxstable.modeling.models import linear
 
-table = pd.read_parquet(DEFAULT_FEATURES_DIR / "h1_monthly.parquet").query("horizon == 6")
+table = pd.read_parquet(DEFAULT_FEATURES_DIR / "hypotheses/monthly.parquet").query("horizon == 6")
 start = table.loc[table["month"] >= "2021-01-01", "origin"].min()
 table = table.assign(random_walk=0.0)
 for model in ("A", "B"):
-    columns = TABLES["h1_monthly"].columns(model)
+    columns = TABLES["monthly"].columns(model)
     table[model] = recursive_forecast(table, "target", columns, linear, start=start)
     print(model, score(table, "target", "random_walk", model, horizon=6))
 ```

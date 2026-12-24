@@ -45,7 +45,7 @@ def hypotheses_command(
     features_dir: GoldDir = DEFAULT_FEATURES_DIR,
     reports_dir: ReportsDir = DEFAULT_FEATURES_REPORTS_DIR,
 ) -> None:
-    """Tabele testów H1-H4 z silver: h1_monthly, h2_overnight, h3_official, h4_clock."""
+    """Tabele testów hipotez z silver: clock, monthly, overnight i official."""
     report = run_hypotheses(
         load_settings(params), FeaturePaths(processed_dir, features_dir, reports_dir)
     )

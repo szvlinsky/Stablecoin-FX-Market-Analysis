@@ -244,30 +244,30 @@ features:
     model_b_ext: [model_b, commodities_ext] # surowce rolne, tylko do wyszukiwania modelu
 
 # ======================================================================================
-# Tabele testów hipotez (fxstable hypotheses): jeden plik na hipotezę w data/features. Każdy wiersz
-# ma `origin` (chwila, w której cechy są znane) i `resolved` (chwila, w której znany jest wynik).
+# Tabele testów hipotez (fxstable hypotheses): jeden plik na sekcję w data/features/hypotheses.
+# Każdy wiersz ma `origin` (kiedy cechy są znane) i `resolved` (kiedy znany jest wynik).
 # ======================================================================================
 hypotheses:
-  monthly: # H1: premia krypto MFW -> zmiana kursu oficjalnego
+  clock: # premia liczona po dacie i w chwili kwotowania
+    currencies: [TRY, BRL, MXN, PLN, COP, ZAR, KRW, IDR]
+    window: 21
+    max_change_pct: 5 # większa dzienna zmiana kursu albo jej brak = notowanie podejrzane
+  monthly: # premia krypto MFW -> zmiana kursu oficjalnego
     horizons: [3, 6, 12]
     premium_threshold_pct: 5 # mediana 12-miesięcznej premii powyżej progu = wysoka premia
     closed_below: 0.5 # indeks Chinna-Ito z poprzedniego roku; poniżej = rachunek zamknięty
     event_months: 6
     event_size_pct: 10
-  overnight: # H2: USDT/ARS nocą i w weekend -> kurs MEP, CCL i blue na następnej sesji
+  overnight: # USDT/ARS nocą i w weekend -> kurs MEP, CCL i blue na następnej sesji
     currency: ARS
     start: "2023-05-02"
     close_hour_utc: 20 # 17:00 w Buenos Aires, zamknięcie BYMA
     origin_hour_utc: 13 # 10:00 w Buenos Aires, przed otwarciem
     calendar: mep
     rates: {mep: argentina_mep, ccl: argentina_ccl, blue: bluelytics_blue, official: bluelytics_oficial}
-  official: # H3: cena P2P z rana dnia d-1 -> kurs banku centralnego Boliwii na dzień d
+  official: # cena P2P z rana dnia d-1 -> kurs banku centralnego Boliwii na dzień d
     currency: BOB
     source: bolivia
     platform: binance_p2p
     start: "2026-07-01"
     origin_hour_utc: 12 # 8:00 w La Paz
-  clock: # H4: premia liczona po dacie i w chwili kwotowania
-    currencies: [TRY, BRL, MXN, PLN, COP, ZAR, KRW, IDR]
-    window: 21
-    max_change_pct: 5 # większa dzienna zmiana kursu albo jej brak = notowanie podejrzane

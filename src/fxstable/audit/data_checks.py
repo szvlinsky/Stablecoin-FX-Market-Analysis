@@ -327,7 +327,9 @@ def run_data_checks(
     panel = pd.read_parquet(processed / "panel_daily.parquet")
     panel["date"] = pd.to_datetime(panel["date"])
     data = pd.read_parquet(features / "dataset.parquet")
-    hypotheses = {name: pd.read_parquet(features / f"{name}.parquet") for name in TABLES}
+    hypotheses = {
+        name: pd.read_parquet(features / "hypotheses" / f"{name}.parquet") for name in TABLES
+    }
     silver = read_silver(processed)
     cuts = _cut_dates(data["date"], "2024-06-01")
     cfg = settings.features

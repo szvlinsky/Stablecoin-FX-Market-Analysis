@@ -457,8 +457,8 @@ stages:
       size: 4101131
     - path: src/fxstable/features
       hash: md5
-      md5: 44e1922a896b3c32db6af1ee6059bc76.dir
-      size: 54966
+      md5: cf691e96c4ee787dc49c8e920eaaf753.dir
+      size: 55064
       nfiles: 9
     params:
       params.yaml:
@@ -596,12 +596,24 @@ stages:
       size: 5522
     - path: src/fxstable/features
       hash: md5
-      md5: 44e1922a896b3c32db6af1ee6059bc76.dir
-      size: 54966
+      md5: cf691e96c4ee787dc49c8e920eaaf753.dir
+      size: 55064
       nfiles: 9
     params:
       params.yaml:
         hypotheses:
+          clock:
+            currencies:
+            - TRY
+            - BRL
+            - MXN
+            - PLN
+            - COP
+            - ZAR
+            - KRW
+            - IDR
+            window: 21
+            max_change_pct: 5
           monthly:
             horizons:
             - 3
@@ -628,36 +640,24 @@ stages:
             platform: binance_p2p
             start: '2026-07-01'
             origin_hour_utc: 12
-          clock:
-            currencies:
-            - TRY
-            - BRL
-            - MXN
-            - PLN
-            - COP
-            - ZAR
-            - KRW
-            - IDR
-            window: 21
-            max_change_pct: 5
     outs:
-    - path: data/features/h1_monthly.parquet
-      hash: md5
-      md5: 631c4f78b286953bfb8366f7104bb6e3
-      size: 510052
-    - path: data/features/h2_overnight.parquet
-      hash: md5
-      md5: b8e9cce091e8bd135f5a508ff9a66f7c
-      size: 233521
-    - path: data/features/h3_official.parquet
-      hash: md5
-      md5: 357db77055cdc88b9a25950b082c864f
-      size: 10094
-    - path: data/features/h4_clock.parquet
+    - path: data/features/hypotheses/clock.parquet
       hash: md5
       md5: 542d408ac1428251ea3e42944f071fba
       size: 1828649
+    - path: data/features/hypotheses/monthly.parquet
+      hash: md5
+      md5: 631c4f78b286953bfb8366f7104bb6e3
+      size: 510052
+    - path: data/features/hypotheses/official.parquet
+      hash: md5
+      md5: 357db77055cdc88b9a25950b082c864f
+      size: 10094
+    - path: data/features/hypotheses/overnight.parquet
+      hash: md5
+      md5: b8e9cce091e8bd135f5a508ff9a66f7c
+      size: 233521
     - path: reports/features/hypotheses.json
       hash: md5
-      md5: bcd169da53e09b9e6b716d61cd55b509
-      size: 1263
+      md5: 9faf6d3811aa5388f28949ea78a438bf
+      size: 1251

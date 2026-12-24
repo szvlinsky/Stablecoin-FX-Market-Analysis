@@ -80,7 +80,7 @@ class FeaturesConfig(Strict):
 
 
 class MonthlyTest(Strict):
-    """H1: miesięczna premia krypto a późniejsza zmiana kursu oficjalnego (MFW, 59 walut)."""
+    """Miesięczna premia krypto a późniejsza zmiana kursu oficjalnego (MFW, 59 walut)."""
 
     horizons: list[int] = Field(min_length=1)  # miesiące
     premium_threshold_pct: float = Field(gt=0)  # mediana 12-mies. premii powyżej progu = "high"
@@ -90,7 +90,7 @@ class MonthlyTest(Strict):
 
 
 class OvernightTest(Strict):
-    """H2: ruch USDT przy zamkniętym rynku a zmiana kursu równoległego na następnej sesji."""
+    """Ruch USDT przy zamkniętym rynku a zmiana kursu równoległego na następnej sesji."""
 
     currency: str
     start: date  # pierwsza sesja (początek danych godzinowych)
@@ -107,7 +107,7 @@ class OvernightTest(Strict):
 
 
 class OfficialTest(Strict):
-    """H3: cena P2P z rana poprzedniego dnia a kurs oficjalny banku centralnego (Boliwia)."""
+    """Cena P2P z rana poprzedniego dnia a kurs oficjalny banku centralnego (Boliwia)."""
 
     currency: str
     source: str  # źródło kursu w official_fixings
@@ -117,7 +117,7 @@ class OfficialTest(Strict):
 
 
 class ClockTest(Strict):
-    """H4: ta sama premia policzona po dacie i w chwili kwotowania kursu."""
+    """Ta sama premia policzona po dacie i w chwili kwotowania kursu."""
 
     currencies: list[str] = Field(min_length=1)
     window: int = Field(ge=10)  # premia jako odchylenie od średniej z tylu poprzednich notowań
@@ -126,7 +126,7 @@ class ClockTest(Strict):
 
 
 class HypothesesConfig(Strict):
+    clock: ClockTest
     monthly: MonthlyTest
     overnight: OvernightTest
     official: OfficialTest
-    clock: ClockTest

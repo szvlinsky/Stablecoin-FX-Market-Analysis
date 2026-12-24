@@ -1,7 +1,7 @@
 """Tabele testów hipotez (gold): jeden plik na hipotezę, każdy wiersz z chwilą prognozy i wyniku.
 
 `origin` mówi, kiedy znane są cechy, a `resolved`, kiedy znany jest wynik. Model w chwili t uczy się
-tylko na wierszach z `resolved <= t`. Jednostką jest miesiąc (H1) albo dzień (pozostałe), a zmiany
+tylko na wierszach z `resolved <= t`. Jednostką jest miesiąc (`monthly`) albo dzień, a zmiany
 i premie są w procentach (100 * różnica logarytmów).
 
 Funkcje `*_panel` przyjmują godziny jako argumenty, bo notatniki sprawdzają wrażliwość na nie;
@@ -49,15 +49,24 @@ class TableSpec:
         return [*self.baseline, *(self.stablecoin if model == "B" else ())]
 
 
+# Nazwy tabel = nazwy sekcji `hypotheses` w params.yaml i plików data/features/hypotheses/.
 TABLES: dict[str, TableSpec] = {
-    "h1_monthly": TableSpec(
+    "clock": TableSpec(
+        keys=("currency", "source", "date"),
+        outcomes=(
+            "target", "resolved", "usable", "usdt_by_date", "premium_by_date", "excess_by_date",
+        ),
+        baseline=(),
+        stablecoin=("excess_in_window",),
+    ),
+    "monthly": TableSpec(
         keys=("horizon", "currency", "month"),
         outcomes=("target", "devaluation"),
         baseline=("momentum_1", "momentum_3", "momentum_6", "momentum_12", "volatility_12"),
         stablecoin=("premium", "premium_change_3", "premium_median_12"),
     ),
     # odchylenie kursu od samego siebie (np. spread_mep dla MEP) jest puste
-    "h2_overnight": TableSpec(
+    "overnight": TableSpec(
         keys=("rate", "date"),
         outcomes=("target",),
         baseline=(
@@ -66,16 +75,8 @@ TABLES: dict[str, TableSpec] = {
         ),
         stablecoin=("night", "gap"),
     ),
-    "h3_official": TableSpec(
+    "official": TableSpec(
         keys=("date",), outcomes=("target",), baseline=("lag",), stablecoin=("gap",)
-    ),
-    "h4_clock": TableSpec(
-        keys=("currency", "source", "date"),
-        outcomes=(
-            "target", "resolved", "usable", "usdt_by_date", "premium_by_date", "excess_by_date",
-        ),
-        baseline=(),
-        stablecoin=("excess_in_window",),
     ),
 }  # fmt: skip
 
@@ -90,11 +91,11 @@ def _ordinals(days: pd.DatetimeIndex) -> list[int]:
     return [day.toordinal() for day in days]
 
 
-# --- H1: miesięczna premia krypto a kurs oficjalny ------------------------------------------------
+# --- monthly: miesięczna premia krypto a kurs oficjalny -------------------------------------------
 
 
 def month_code(text: str) -> int:
-    """'2021-01' -> liczba porządkowa miesiąca zgodna z kolumną `origin` tabeli H1."""
+    """'2021-01' -> liczba porządkowa miesiąca zgodna z kolumną `origin` tabeli `monthly`."""
     period = pd.Period(text, freq="M")
     return int(period.year) * 12 + int(period.month)
 
@@ -162,7 +163,7 @@ def monthly_panel(rates: pd.DataFrame, horizon: int, cfg: MonthlyTest) -> pd.Dat
     return panel
 
 
-# --- H2: Argentyna, ruch USDT przy zamkniętym rynku -----------------------------------------------
+# --- overnight: Argentyna, ruch USDT przy zamkniętym rynku ----------------------------------------
 
 
 def session_days(quotes: pd.Series) -> pd.DatetimeIndex:
@@ -221,7 +222,7 @@ def local_context(levels: pd.DataFrame, rate: str) -> pd.DataFrame:
 
 
 def overnight_table(silver: Tables, cfg: OvernightTest) -> pd.DataFrame:
-    """Tabela H2: wiersz na kurs (`rate`) i sesję."""
+    """Tabela `overnight`: wiersz na kurs (`rate`) i sesję."""
     names = {series: name for name, series in cfg.rates.items()}
     reference = silver["reference_daily"]
     quotes = reference[reference["name"].isin(names)].pivot(
@@ -245,7 +246,7 @@ def overnight_table(silver: Tables, cfg: OvernightTest) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
-# --- H3: Boliwia, poranna cena P2P a kurs banku centralnego ---------------------------------------
+# --- official: Boliwia, poranna cena P2P a kurs banku centralnego ---------------------------------
 
 
 def official_panel(
@@ -273,7 +274,7 @@ def official_panel(
 def official_table(
     silver: Tables, cfg: HypothesesConfig, *, hour_utc: int | None = None, lead_days: int = 1
 ) -> pd.DataFrame:
-    """Tabela H3. Nowy kurs dotyczy dni od wtorku do soboty; pozostałe powtarzają ostatni."""
+    """Tabela `official`. Nowy kurs dotyczy dni od wtorku do soboty; pozostałe go powtarzają."""
     test = cfg.official
     fixings, p2p = silver["official_fixings"], silver["p2p_prices"]
     rate = fixings[(fixings["source"] == test.source) & (fixings["currency"] == test.currency)]
@@ -288,7 +289,7 @@ def official_table(
     return panel[new_rate & (panel["date"] >= pd.Timestamp(test.start))].reset_index(drop=True)
 
 
-# --- H4: premia po dacie i w chwili kwotowania ----------------------------------------------------
+# --- clock: premia po dacie i w chwili kwotowania -------------------------------------------------
 
 
 def clock_panel(
@@ -353,7 +354,7 @@ def usdt_prices(
 
 
 def clock_table(silver: Tables, cfg: ClockTest) -> pd.DataFrame:
-    """Tabela H4: wiersz na walutę, źródło kursu i dzień notowania."""
+    """Tabela `clock`: wiersz na walutę, źródło kursu i dzień notowania."""
     parts = []
     for currency in cfg.currencies:
         daily = usdt_prices(silver, currency, "crypto_daily")
@@ -402,10 +403,10 @@ def build_tables(silver: Tables, cfg: HypothesesConfig) -> dict[str, pd.DataFram
     """Wszystkie tabele hipotez z tabel silver."""
     monthly = [monthly_panel(silver["monthly_rates"], h, cfg.monthly) for h in cfg.monthly.horizons]
     return {
-        "h1_monthly": pd.concat(monthly, ignore_index=True),
-        "h2_overnight": overnight_table(silver, cfg.overnight),
-        "h3_official": official_table(silver, cfg),
-        "h4_clock": clock_table(silver, cfg.clock),
+        "clock": clock_table(silver, cfg.clock),
+        "monthly": pd.concat(monthly, ignore_index=True),
+        "overnight": overnight_table(silver, cfg.overnight),
+        "official": official_table(silver, cfg),
     }
 
 
@@ -436,18 +437,18 @@ def _summary(table: pd.DataFrame, column: str, groups: Sequence[str]) -> dict[st
 
 
 def run_hypotheses(settings: Settings, paths: FeaturePaths) -> dict[str, Any]:
-    """Zapisuje tabele hipotez do data/features i raport z licznościami."""
+    """Zapisuje tabele do data/features/hypotheses i raport z licznościami."""
     tables = build_tables(read_silver(paths.processed_dir), settings.hypotheses)
-    paths.features_dir.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
         if table.duplicated(list(TABLES[name].keys)).any():
             raise FeatureError(f"{name}: powtórzone klucze {TABLES[name].keys}")
-        table.to_parquet(paths.gold(name), index=False)
+        paths.hypothesis(name).parent.mkdir(parents=True, exist_ok=True)
+        table.to_parquet(paths.hypothesis(name), index=False)
     report = {
-        "h1_monthly": _summary(tables["h1_monthly"], "month", ["horizon", "account"]),
-        "h2_overnight": _summary(tables["h2_overnight"], "date", ["rate"]),
-        "h3_official": _summary(tables["h3_official"], "date", []),
-        "h4_clock": _summary(tables["h4_clock"], "date", ["currency", "source"]),
+        "clock": _summary(tables["clock"], "date", ["currency", "source"]),
+        "monthly": _summary(tables["monthly"], "month", ["horizon", "account"]),
+        "overnight": _summary(tables["overnight"], "date", ["rate"]),
+        "official": _summary(tables["official"], "date", []),
     }
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
     text = json.dumps(report, indent=2, ensure_ascii=False)

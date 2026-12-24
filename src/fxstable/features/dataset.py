@@ -25,8 +25,8 @@ class FeaturePaths:
     features_dir: Path
     reports_dir: Path
 
-    def gold(self, table: str) -> Path:
-        return self.features_dir / f"{table}.parquet"
+    def hypothesis(self, name: str) -> Path:
+        return self.features_dir / "hypotheses" / f"{name}.parquet"
 
     @property
     def panel(self) -> Path:
@@ -34,7 +34,7 @@ class FeaturePaths:
 
     @property
     def dataset(self) -> Path:
-        return self.gold("dataset")
+        return self.features_dir / "dataset.parquet"
 
     @property
     def dictionary(self) -> Path:

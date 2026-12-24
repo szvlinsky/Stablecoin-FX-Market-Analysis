@@ -108,9 +108,9 @@ stages:
     params:
       - hypotheses
     outs:
-      - data/features/h1_monthly.parquet
-      - data/features/h2_overnight.parquet
-      - data/features/h3_official.parquet
-      - data/features/h4_clock.parquet
+      - data/features/hypotheses/clock.parquet
+      - data/features/hypotheses/monthly.parquet
+      - data/features/hypotheses/overnight.parquet
+      - data/features/hypotheses/official.parquet
     metrics:
       - reports/features/hypotheses.json: {cache: false}

@@ -120,11 +120,11 @@ def test_prospective_data_must_not_enter_any_table(
 ) -> None:
     ok = make_settings(**SETTINGS, split={"prospective_start": "2026-02-01"})
     monthly = pd.DataFrame({"month": pd.to_datetime(["2025-12-01", "2026-01-01"])})
-    tables = {"panel_daily": panel, "dataset": gold, "h1_monthly": monthly}
+    tables = {"panel_daily": panel, "dataset": gold, "monthly": monthly}
     assert dc.check_prospective_untouched(tables, ok).ok
     leaked = gold.assign(date=gold["date"] + pd.Timedelta(days=30))  # dni po prospective_start
     check = dc.check_prospective_untouched({**tables, "dataset": leaked}, ok)
-    assert not check.ok and "dataset" in check.detail and "h1_monthly" not in check.detail
+    assert not check.ok and "dataset" in check.detail and "monthly" not in check.detail
 
 
 def hypothesis_silver() -> dict[str, pd.DataFrame]:
