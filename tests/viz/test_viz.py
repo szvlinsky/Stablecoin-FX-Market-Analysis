@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import matplotlib
+import matplotlib.image
 import pandas as pd
 import pytest
 
@@ -41,6 +42,18 @@ def test_every_template_draws_and_saves(tmp_path: Path) -> None:
     for number, figure in enumerate(figures):
         assert theme.save(figure, f"f{number}", tmp_path).stat().st_size > 5_000
         assert (tmp_path / f"f{number}.pdf").exists()
+
+
+def test_plain_version_drops_captions_and_keeps_the_figure_unchanged(tmp_path: Path) -> None:
+    theme.use()
+    values = pd.Series([1.0, 2.0, 3.0], index=["a", "b", "c"])
+    figure = charts.bars(values, title="Tytuł", subtitle="podtytuł", source="opracowanie własne.")
+    before = tuple(figure.get_size_inches())
+    full = matplotlib.image.imread(theme.save(figure, "f", tmp_path))
+    plain = matplotlib.image.imread(tmp_path / "f_plain.png")
+    assert plain.shape[1] == full.shape[1] and plain.shape[0] < 0.9 * full.shape[0]
+    assert tuple(figure.get_size_inches()) == before
+    assert all(text.get_visible() for text in figure.texts)
 
 
 def test_table_uses_polish_numbers_and_saves_csv(tmp_path: Path) -> None:

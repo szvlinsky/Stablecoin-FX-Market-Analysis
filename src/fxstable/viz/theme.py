@@ -51,9 +51,10 @@ ROLES = {
     "ccl": INK,  # czwarta barwa z palety myli się z trzema pierwszymi przy ślepocie barw
 }
 
-WIDTH = 6.3  # cale: szerokość tekstu na stronie A4 z marginesami 2,5 cm
+WIDTH = 6.3  # cale: szerokość tekstu na stronie A4 z marginesami 3 i 2 cm
 FIGURES = PROJECT_ROOT / "reports" / "thesis" / "figures"
 LINE = 0.165  # wysokość wiersza podpisu w calach
+CAPTION = "podpis"  # znacznik tytułu, podtytułu i źródła rysunku
 
 
 def use() -> None:
@@ -166,7 +167,15 @@ def finish(fig: Figure, title: str, *, subtitle: str = "", source: str = "") -> 
     engine = fig.get_layout_engine()
     if engine is not None:
         engine.set(rect=(0, bottom, 1, 1 - top - bottom))  # type: ignore[call-arg]
-    fig.text(0.01, 1 - 0.07 / height, "\n".join(heading), fontsize=10.5, weight="bold", va="top")
+    fig.text(
+        0.01,
+        1 - 0.07 / height,
+        "\n".join(heading),
+        fontsize=10.5,
+        weight="bold",
+        va="top",
+        gid=CAPTION,
+    )
     fig.text(
         0.01,
         1 - (len(heading) * 0.19 + 0.07) / height,
@@ -174,15 +183,42 @@ def finish(fig: Figure, title: str, *, subtitle: str = "", source: str = "") -> 
         fontsize=8.5,
         color=MUTED,
         va="top",
+        gid=CAPTION,
     )
-    fig.text(0.01, 0.02 / height, "\n".join(note), fontsize=7.5, color=MUTED, va="bottom")
+    fig.text(
+        0.01, 0.02 / height, "\n".join(note), fontsize=7.5, color=MUTED, va="bottom", gid=CAPTION
+    )
     return fig
 
 
+def _save_plain(fig: Figure, path: Path) -> None:
+    """Sam wykres: bez podpisów i niższy o ich wysokość. Rysunek wraca potem do pełnej wersji."""
+    captions = [text for text in fig.texts if text.get_gid() == CAPTION]
+    engine = fig.get_layout_engine()
+    if engine is None or not captions:
+        fig.savefig(path)
+        return
+    width, height = (float(size) for size in fig.get_size_inches())
+    rect = engine.get()["rect"]
+    for text in captions:
+        text.set_visible(False)
+    engine.set(rect=(0, 0, 1, 1))  # type: ignore[call-arg]
+    fig.set_size_inches(width, height * rect[3])
+    fig.savefig(path)
+    fig.set_size_inches(width, height)
+    engine.set(rect=rect)  # type: ignore[call-arg]
+    for text in captions:
+        text.set_visible(True)
+
+
 def save(fig: Figure, name: str, folder: Path = FIGURES) -> Path:
-    """Zapisuje PNG 300 dpi (Word) i PDF wektorowy (druk) do `reports/thesis/figures`."""
+    """Zapisuje PDF i PNG 300 dpi do `reports/thesis/figures`.
+
+    `<name>_plain.png` nie ma tytułu ani źródła: w pracy podpisy są w tekście pod rysunkiem.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     fig.savefig(folder / f"{name}.pdf")
     path = folder / f"{name}.png"
     fig.savefig(path)
+    _save_plain(fig, folder / f"{name}_plain.png")
     return path
