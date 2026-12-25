@@ -9,7 +9,7 @@ from pydantic import Field, model_validator
 
 from fxstable.strict import Strict
 
-ExperimentName = Literal["daily", "barometer", "monthly", "overnight", "official"]
+ExperimentName = Literal["daily", "direction", "barometer", "monthly", "overnight", "official"]
 
 
 class TuningConfig(Strict):

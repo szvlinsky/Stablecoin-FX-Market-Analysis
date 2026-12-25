@@ -10,13 +10,24 @@ from pydantic import ValidationError
 from typer.testing import CliRunner
 
 from fxstable.cli import app
-from fxstable.config import Settings
+from fxstable.config import Settings, Split
+from fxstable.features.dataset import build_dataset
 from fxstable.features.hypotheses import TABLES
 from fxstable.features.registry import FeatureError
+from fxstable.features.settings import FeaturesConfig
 from fxstable.modeling import cli, experiments
-from fxstable.modeling.experiments import Evaluation, Task, evaluate, forecast_blocks, save
+from fxstable.modeling.data import FeatureSet, Kind
+from fxstable.modeling.experiments import (
+    Evaluation,
+    Task,
+    evaluate,
+    forecast_blocks,
+    pooled_task,
+    save,
+)
 
 MakeSettings = Callable[..., Settings]
+KINDS: tuple[Kind, ...] = ("return", "classification")
 
 
 @pytest.fixture
@@ -72,7 +83,9 @@ def test_since_changes_measures_but_not_forecasts(make_settings: MakeSettings, g
     whole = evaluate(make_settings(), gold, only=["barometer"])
     late = evaluate(make_settings(), gold, only=["barometer"], since=date(2024, 1, 1))
     pd.testing.assert_frame_equal(whole.forecasts, late.forecasts)
-    assert (late.metrics["n"] < whole.metrics["n"]).all()
+    pd.testing.assert_frame_equal(whole.metrics, late.metrics)
+    assert late.recent is not None and whole.recent is None
+    assert (late.shown["n"] < whole.shown["n"]).all()
 
 
 def test_blocks_cover_every_origin_without_gaps() -> None:
@@ -122,3 +135,49 @@ def test_variant_run_never_overwrites_the_dvc_outputs(
     assert written == []
     CliRunner().invoke(app, [*arguments, "--output-dir", str(tmp_path / "mine")])
     assert written == [tmp_path / "mine"]
+
+
+def test_direction_is_a_centred_target_on_the_same_panel(
+    make_panel: Callable[..., pd.DataFrame], make_config: Callable[..., FeaturesConfig]
+) -> None:
+    groups = {"model_a": ["base"], "model_b": ["model_a", "premium"]}
+    config = make_config(groups=groups | {"small_a": ["base"], "small_b": ["base", "premium"]})
+    data, dictionary, _ = build_dataset(make_panel(), config, pd.Timestamp("2025-11-03"))
+    split = Split(initial_train_end=date(2025, 12, 12), oos_start=date(2026, 1, 12))
+    store = FeatureSet(data, dictionary, split)
+    change, direction = (pooled_task(store, ["ARS", "TRY"], 1, kind).panel for kind in KINDS)
+    assert set(direction["target"]) == {-0.5, 0.5}
+    up = direction.set_index(["currency", "date"])["target"] > 0
+    joined = change.set_index(["currency", "date"])["target"].reindex(up.index)
+    assert ((joined > 0) == up).all()
+
+
+def test_measures_since_a_day_do_not_replace_the_whole_test(
+    make_settings: MakeSettings, gold: Path
+) -> None:
+    result = evaluate(make_settings(), gold, only=["barometer"], since=date(2024, 1, 1))
+    assert result.recent is not None
+    assert (result.recent["n"] < result.metrics["n"]).all()
+    assert result.shown is result.recent
+    assert result.whole().shown is result.metrics
+
+
+def test_forecasts_already_seen_are_left_out(make_settings: MakeSettings, gold: Path) -> None:
+    whole = evaluate(make_settings(), gold, only=["barometer"])
+    old = whole.forecasts[whole.forecasts["date"] < "2024-06-01"]
+    fresh = evaluate(make_settings(), gold, only=["barometer"], seen=old)
+    assert fresh.recent is not None
+    left = whole.forecasts[whole.forecasts["date"] >= "2024-06-01"]
+    assert fresh.recent["n"].sum() == len(left) / 2  # wersje A i B
+    everything = evaluate(make_settings(), gold, only=["barometer"], seen=whole.forecasts)
+    assert everything.shown.empty
+
+
+def test_forecasts_without_a_group_are_kept(make_settings: MakeSettings, gold: Path) -> None:
+    path = gold / "hypotheses" / "monthly.parquet"
+    table = pd.read_parquet(path)
+    table.loc[table["currency"] == "CCC", "account"] = None
+    table.to_parquet(path)
+    result = evaluate(make_settings(), gold, only=["barometer"])
+    assert "CCC" in set(result.forecasts["currency"])
+    assert set(result.metrics["group"]) == {"closed"}

@@ -74,6 +74,16 @@ P2P_PRICES: Schema = {
     "buy": "float", "sell": "float", "mid": "float", "available_at_utc": "any",
 }  # fmt: skip
 
+P2P_ADS: Schema = {
+    "fiat": "str", "side": "str", "time_utc": "any", "rank": "float",
+    "price": "float", "quantity": "float", "merchant": "bool", "available_at_utc": "any",
+}  # fmt: skip
+
+P2P_VENUES: Schema = {
+    "fiat": "str", "venue": "str", "p2p": "bool", "ask": "float", "bid": "float",
+    "quoted_utc": "any", "time_utc": "any", "available_at_utc": "any",
+}  # fmt: skip
+
 SCHEMAS: dict[str, Schema] = {
     "crypto_daily": CRYPTO_DAILY,
     "fx_daily": FX_DAILY,
@@ -85,6 +95,8 @@ SCHEMAS: dict[str, Schema] = {
     "official_fixings": OFFICIAL_FIXINGS,
     "monthly_rates": MONTHLY_RATES,
     "p2p_prices": P2P_PRICES,
+    "p2p_ads": P2P_ADS,
+    "p2p_venues": P2P_VENUES,
 }
 
 _CASTS: dict[str, Any] = {"float": "float64", "int": "int64", "bool": "bool"}

@@ -1,0 +1,4 @@
+﻿Prognoza wydana;R² AR(1) a błądzenie losowe;R² z P2P a błądzenie losowe;p DM (P2P a błądzenie losowe);R² z P2P a AR(1);p DM (P2P a AR(1));p CW (P2P a AR(1));Dni
+8:00 dnia d−1, cała próba;0,37;0,46;0,159;0,15;0,427;0,070;84
+8:00 dnia d−1, bez epizodu z września;0,25;0,08;0,697;−0,23;0,100;0,037;66
+0:00 dnia d (za późno), cała próba;0,37;0,59;0,097;0,36;0,218;0,039;84

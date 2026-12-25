@@ -62,6 +62,8 @@ TABLE_KEYS: dict[str, list[str]] = {
     "official_fixings": ["source", "currency", "date"],
     "monthly_rates": ["currency", "month"],
     "p2p_prices": ["platform", "fiat", "time_utc"],
+    "p2p_ads": ["fiat", "side", "time_utc", "rank"],
+    "p2p_venues": ["fiat", "venue", "time_utc"],
 }
 
 
@@ -70,9 +72,7 @@ class Paths:
     raw_dir: Path
     out_dir: Path
     reports_dir: Path
-    asof: datetime | None = (
-        None  # stan raw widziany w tej chwili (notebooki, audyt); None = najnowszy
-    )
+    asof: datetime | None = None  # stan raw widziany w tej chwili; None = najnowszy
 
     def table(self, name: str) -> Path:
         return self.out_dir / f"{name}.parquet"
@@ -178,6 +178,8 @@ def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
         "official_fixings": hypothesis_tables.official_fixings(raw("official_fixings", "date")),
         "monthly_rates": hypothesis_tables.monthly_rates(raw("imf_cper", "month"), openness),
         "p2p_prices": hypothesis_tables.p2p_prices(raw("p2p_prices", "time_utc")),
+        "p2p_ads": hypothesis_tables.snapshot(raw("p2p_ads", "time_utc"), "p2p_ads"),
+        "p2p_venues": hypothesis_tables.snapshot(raw("p2p_venues", "time_utc"), "p2p_venues"),
     }
 
     violations: list[str] = []

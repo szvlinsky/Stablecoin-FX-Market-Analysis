@@ -27,7 +27,7 @@ ReportsDir = Annotated[Path, typer.Option(help="Katalog raportów")]
 AsOf = Annotated[
     datetime | None,
     typer.Option(
-        help="Stan raw widziany w tej chwili (UTC, np. 2026-12-05T00:00:00); domyślnie najnowszy"
+        help="Stan raw z tej chwili (UTC, np. 2026-12-05T00:00:00); domyślnie sample.raw_asof"
     ),
 ]
 
@@ -35,7 +35,8 @@ AsOf = Annotated[
 def _load(
     params: Path, raw_dir: Path, out_dir: Path, reports_dir: Path, asof: datetime | None
 ) -> tuple[Settings, Paths]:
-    return load_settings(params), Paths(raw_dir, out_dir, reports_dir, asof)
+    settings = load_settings(params)
+    return settings, Paths(raw_dir, out_dir, reports_dir, asof or settings.sample.raw_asof)
 
 
 @app.command()

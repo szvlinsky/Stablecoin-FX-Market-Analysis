@@ -135,3 +135,14 @@ def test_prospective_start_must_follow_the_sample(make_settings: Callable[..., S
     make_settings(split={"prospective_start": "2026-02-01"})
     with pytest.raises(ValidationError, match="prospective_start"):
         make_settings(split={"prospective_start": "2026-01-30"})  # = sample.end
+
+
+def test_raw_asof_must_have_a_zone_and_follow_the_sample(
+    make_settings: Callable[..., Settings],
+) -> None:
+    frozen = make_settings(sample={"raw_asof": "2026-01-31T12:00:00Z"})
+    assert frozen.sample.raw_asof is not None
+    with pytest.raises(ValidationError, match="raw_asof"):
+        make_settings(sample={"raw_asof": "2026-01-30T23:00:00Z"})  # ostatni dzień próby trwa
+    with pytest.raises(ValidationError, match="timezone"):
+        make_settings(sample={"raw_asof": "2026-01-31T12:00:00"})

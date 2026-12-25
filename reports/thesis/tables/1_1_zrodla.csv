@@ -1,0 +1,13 @@
+﻿Zbiór;Dostawca;Częstotliwość;Co oznacza wartość;Znana od;Zakres
+Cena USDT w walucie lokalnej;giełdy przez ccxt;dzienna i godzinowa;zamknięcie świecy;koniec świecy;11.2018–12.2026
+Kurs USD/waluta;Yahoo Finance;dzienna;cena z 00:00 UTC;00:00 UTC;01.2017–12.2026
+Kursy banków centralnych;EBC, NBP, PTAX, TRM;dzienna;kurs z godzin podanych w tabeli 1.2;chwila publikacji;01.2017–12.2026
+Kursy MEP i CCL;ArgentinaDatos;dzienna;koniec sesji;20:00 UTC;10.2018–12.2026
+Kurs blue i oficjalny ARS;Bluelytics;dzienna;notowanie popołudniowe;ok. 17:00 UTC;01.2011–12.2026
+Premia krypto i kurs oficjalny;MFW, WP-CPER;miesięczna;średnia z miesiąca;po końcu następnego miesiąca;01.2018–10.2026
+Otwartość kapitałowa;Chinn i Ito;roczna;indeks 0–1;tylko do grupowania;2018–2023
+Oferty P2P USDT/BOB;Binance P2P, M. Foronda;co ok. 27 min;mediana ofert;chwila zrzutu;08.2024–12.2026
+Kurs oficjalny BOB;bank centralny Boliwii;dzienna;transakcje z dnia d−1;przed początkiem dnia d;12.2025–12.2026
+Oferty P2P USDT/ARS;Binance P2P, CriptoYa;własny zrzut;pojedyncze ogłoszenia;chwila zrzutu;24.12.2026
+Podaż stablecoinów;DefiLlama;dzienna;wartość w obiegu;następny dzień;11.2017–12.2026
+Stopy, ryzyko, surowce;BIS, FRED, Yahoo Finance;dzienna;wartość zamknięcia;chwila publikacji;01.2017–12.2026

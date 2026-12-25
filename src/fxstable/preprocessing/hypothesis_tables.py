@@ -65,6 +65,13 @@ def monthly_rates(cper: pd.DataFrame, openness: pd.DataFrame) -> pd.DataFrame:
     return conform(out, "monthly_rates")
 
 
+def snapshot(rows: pd.DataFrame, name: str) -> pd.DataFrame:
+    """Zrzuty z chwili pobrania (ogłoszenia i ceny platform P2P): tylko kontrakt kolumn."""
+    if rows.empty:
+        return empty(name)
+    return conform(rows.sort_values("time_utc", kind="stable"), name)
+
+
 def p2p_prices(prices: pd.DataFrame) -> pd.DataFrame:
     """Mediana ofert kupna i sprzedaży z jednego zrzutu oraz ich średnia (`mid`)."""
     if prices.empty:

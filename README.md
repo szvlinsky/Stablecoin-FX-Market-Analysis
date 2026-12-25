@@ -15,6 +15,7 @@ flowchart LR
     silver -->|panel| silver
     silver -->|features, hypotheses| gold[("gold<br/>data/features")]
     gold -->|evaluate| results[("wyniki<br/>data/evaluation")]
+    results -->|report| thesis["tabele i rysunki<br/>reports/thesis"]
     results -.->|--track| mlflow["MLflow<br/>(lokalnie, opcjonalnie)"]
 ```
 
@@ -24,6 +25,7 @@ flowchart LR
 | **silver** | `select`, `standardize`, `panel` | Czas UTC, najnowsza wersja rekordu, flagi jakości, wybór giełd, panel dzienny *as-of* i osobne tabele do testów hipotez. | Nie poprawia wartości, tylko je oznacza. |
 | **gold** | `features`, `hypotheses` | Cechy i cele panelu dziennego oraz jedna tabela na każdy test. | Nie skaluje i nie dzieli danych na próby. |
 | **wyniki** | `evaluate` | Prognozy poza próbą, miary i parametry modeli A i B w każdym teście. | Nie zmienia danych ani cech. |
+| **raport** | `report` | Wszystkie tabele i rysunki pracy oraz liczby cytowane w tekście (`numbers.json`). | Nie stroi modeli, czyta gotowe prognozy. |
 
 ## Uruchomienie
 
@@ -32,13 +34,62 @@ uv sync --locked                    # środowisko dokładnie z uv.lock
 cp .env.example .env                # klucze FRED i Luno; bez klucza to jedno źródło zgłosi błąd
 uv run fxstable ingest              # raw
 uv run dvc commit -f ingest         # zapisz stan raw w dvc.lock
-uv run dvc repro                    # silver, gold i wyniki
+uv run dvc repro                    # silver, gold, wyniki i raport
 uv run fxstable audit data          # kontrole na prawdziwych danych
 ```
 
 Etap `ingest` jest w `dvc.yaml` zamrożony: `dvc repro` niczego nie pobiera, więc wynik zależy tylko od zapisanego
 stanu `data/raw`. Pobranie wybranych źródeł to `uv run fxstable ingest bis fred`, a pełnej historii `--full`.
 Nieudane pobranie kończy komendę kodem 1 i ma status `error` w manifeście `data/raw/_runs`.
+
+## Zamrożenie wyników i powtórzenie po czasie
+
+Wyniki pracy wyznaczają trzy rzeczy: commit (tag `thesis-v1`), `params.yaml` i skrót danych w `dvc.lock`. Próba kończy
+się na `sample.end`, a `sample.raw_asof` ukrywa wszystko, co pobrano później. Warstwa raw jest tylko dopisywana, więc po
+kolejnym `ingest` komenda `dvc repro` daje te same tabele co w pracy.
+
+```bash
+uv run fxstable ingest                        # np. po trzech miesiącach: dopisz nowe dane
+uv run fxstable replicate --end 2027-03-24    # to samo badanie na dłuższej próbie
+```
+
+`replicate` zmienia wyłącznie koniec próby: cechy, modele, zakresy strojenia i początek testu zostają. Pliki pracy są
+nietknięte, a wyniki trafiają do `data/replications/<koniec>`:
+
+| Plik | Co porównuje |
+|---|---|
+| `comparison_metrics.csv` | miary każdego modelu: praca (`_thesis`), cała dłuższa próba (`_longer`) i tylko prognozy, których wyniku praca nie znała (`_recent`) |
+| `comparison_numbers.csv` | każda liczba cytowana w pracy i jej nowa wartość |
+| `report/` | komplet tabel i rysunków z nowymi danymi |
+
+Trzy miesiące to mało na wniosek o samych nowych danych: test miesięczny ma wtedy najwyżej kilka nowych miesięcy,
+a MFW publikuje dane z opóźnieniem. Kolumna `_recent` pokazuje kierunek, a nie rozstrzyga hipotezy.
+
+Pojedyncze sekcje raportu liczy `uv run fxstable report barometer argentina` (nazwy: `data`, `timing`, `daily`,
+`barometer`, `monthly`, `argentina`, `bolivia`).
+
+## Praca z DVC
+
+| Chcę | Komenda |
+|---|---|
+| sprawdzić, czy wyniki odpowiadają kodowi i danym | `uv run dvc status` |
+| przeliczyć to, co się zmieniło | `uv run dvc repro` |
+| przeliczyć wszystko od zera (ok. 5 minut) | `uv run dvc repro -f` |
+| przeliczyć jeden etap z poprzednikami | `uv run dvc repro evaluate` |
+| porównać miary i parametry z inną gałęzią lub tagiem | `uv run dvc metrics diff thesis-v1`, `uv run dvc params diff thesis-v1` |
+| wrócić do stanu z pracy | `git switch --detach thesis-v1`, potem `uv run dvc checkout` |
+
+Przed przejściem na inny commit zapisz nowo pobrane dane (`uv run dvc commit -f ingest`), bo `dvc checkout` odtwarza
+`data/raw` z tamtego commita. Gdy wynik komendy trafia do pliku lub potoku w systemie Windows, ustaw `PYTHONUTF8=1`.
+
+Git przechowuje kod, `dvc.lock`, tabele i liczby, ale nie dane. Są one w `.dvc/cache` na komputerze, na którym powstały,
+więc świeży klon potrzebuje tej pamięci: `uv run dvc cache dir --local <ścieżka>`, a potem `uv run dvc checkout`. Kopię
+zapasową na innym dysku tworzą dwie komendy, a `uv run dvc pull` ją odczytuje:
+
+```bash
+uv run dvc remote add --local -d kopia <ścieżka>
+uv run dvc push
+```
 
 ## Ocena prognoz
 
@@ -53,7 +104,8 @@ uv run --group tracking mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 | Test | Hipoteza | Modele |
 |---|---|---|
-| `daily` | H1 | OLS, Ridge, XGBoost |
+| `daily` | H1, wielkość zmiany kursu | OLS, Ridge, XGBoost |
+| `direction` | H1, kierunek zmiany kursu | OLS, Ridge, XGBoost |
 | `barometer` | H2, wynik główny | OLS z dwiema cechami |
 | `monthly` | H2, szerszy zestaw cech | OLS, Ridge, XGBoost |
 | `overnight` | H3 | OLS, Ridge, XGBoost |
@@ -77,7 +129,7 @@ wyłączone. Biblioteka jest w osobnej grupie `tracking`, bo dodaje około 30 pa
 | Podejście | Na czym polega tutaj | Gdzie |
 |---|---|---|
 | Architektura warstwowa (medallion) | raw → silver → gold; każda warstwa czyta tylko poprzednią | `ingestion`, `preprocessing`, `features` |
-| Dane tylko dopisywane, z wersjami | korekta źródła to nowa wersja rekordu, więc można odtworzyć stan z dowolnego dnia (`--asof`) | [storage.py](src/fxstable/ingestion/storage.py), [rawview.py](src/fxstable/preprocessing/rawview.py) |
+| Dane tylko dopisywane, z wersjami | korekta źródła to nowa wersja rekordu, więc można odtworzyć stan z dowolnego dnia (`sample.raw_asof`, `--asof`) | [storage.py](src/fxstable/ingestion/storage.py), [rawview.py](src/fxstable/preprocessing/rawview.py) |
 | Poprawność w czasie (point-in-time) | każda wartość ma `available_at_utc`, a złączenia są typu *as-of* | [panel.py](src/fxstable/preprocessing/panel.py) |
 | Potok jako graf (DAG) | etapy z jawnymi wejściami, parametrami i wyjściami; liczone jest tylko to, co się zmieniło | [dvc.yaml](dvc.yaml) |
 | Konfiguracja jako kod | jeden plik, ścisła walidacja, brak ustawień ukrytych w kodzie | [params.yaml](params.yaml), [config.py](src/fxstable/config.py) |
@@ -168,10 +220,9 @@ W panelu dziennym te same kolumny daje `load_featureset(...).task_frame(horizon)
 ## Podział czasu
 
 Podział jest w `params.yaml` (`split`): trening początkowy do 2024-12-31, test od 2025-01-01, okres poza próbą od
-2026-07-01. Dane po `sample.end` (2026-11-30) są pobrane, ale nie wchodzą do żadnej tabeli. Służą jednemu testowi
-końcowemu, po zablokowaniu protokołu (tag git, `params.yaml` i `dvc.lock`). Grudzień 2026 r. był już oglądany: 22 grudnia
-oceniono na nim model bez stablecoinów w panelu dziennym, a 25 grudnia testy `overnight` i `official`. Niewidziane są więc
-dopiero dane od 2027-01-01.
+2026-07-01. Próba kończy się 2026-12-24 (`sample.end`). Późniejsze dane nie wchodzą do żadnej tabeli i są niewidziane:
+sprawdza je dopiero `fxstable replicate`. Protokół ustalono na danych do końca listopada 2026 r., a grudzień dołączono
+przed zamrożeniem, bez zmiany cech, modeli i zakresów strojenia (część wyników z grudnia była już wtedy znana).
 
 Zakres potwierdzający (`features.scopes.pooled`: TRY, BRL, MXN, PLN) musi spełniać kryteria `currency_rules` liczone
 wyłącznie na okresie treningowym, a waluty muszą mieć potwierdzoną porę notowań (`preprocess.audited_currencies`).
@@ -185,7 +236,8 @@ Pozostałe waluty służą sprawdzeniu odporności wyników.
   odporność na obcięcie danych i kursy Yahoo porównane z fixingami banków centralnych. Błąd kończy komendę kodem 1.
 - **`fxstable audit fx-timing`**: o której godzinie powstaje dzienny kurs Yahoo, jakie okno obejmują `high` i `low`
   oraz czy kursy oficjalne pasują do rynku w przyjętych godzinach kwotowania.
-- **Metryki etapów** ([reports/preprocessing](reports/preprocessing), [reports/features](reports/features), [reports/evaluation](reports/evaluation)) są w git, więc
+- **Metryki etapów** ([reports/preprocessing](reports/preprocessing), [reports/features](reports/features), [reports/evaluation](reports/evaluation)) i liczby
+  z pracy ([reports/thesis](reports/thesis)) są w git, więc
   `dvc metrics diff` i przegląd zmian pokazują wpływ zmiany kodu lub danych.
 
 ```bash
@@ -214,6 +266,7 @@ src/fxstable/
   preprocessing/    silver: standaryzacja, wybór giełd, panel as-of, kontrakty
   features/         gold: rejestr cech, cele, tabele hipotez
   modeling/         dostęp do gold, modele, strojenie, ocena prognoz, eksperymenty, MLflow
+  report/           tabele, rysunki i liczby pracy; powtórzenie badania na nowszych danych
   audit/            kontrole na prawdziwych danych
   viz/              wspólny motyw wykresów i tabel dla notatników
 tests/              testy w układzie zgodnym z src
