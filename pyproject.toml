@@ -51,6 +51,9 @@ modeling = [ # modele (fxstable.modeling i notatniki), strojenie (Optuna) i wyja
     "shap>=0.50",
     "xgboost-cpu>=3.4.1",
 ]
+tracking = [ # dziennik prób (fxstable evaluate --track); poza domyślnymi grupami, bo to ok. 30 pakietów
+    "mlflow>=3",
+]
 
 [tool.ruff]
 line-length = 100
@@ -74,7 +77,7 @@ addopts = "-ra --strict-markers --cov=fxstable --cov-report=term-missing"
 markers = ["integration: testy uderzające w prawdziwe API (pomijane w CI)"]
 
 [[tool.mypy.overrides]]
-module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*"]
+module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*", "mlflow.*"]
 ignore_missing_imports = true
 
 [tool.uv]
