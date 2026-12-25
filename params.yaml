@@ -291,7 +291,7 @@ evaluation:
       reg_lambda: 3
       colsample_bytree: 0.7
   experiments:
-    daily: # H1: panel dzienny, zakres pooled; OLS na zestawach small_a i small_b
+    daily: &daily # H1: panel dzienny, zakres pooled; OLS na zestawach small_a i small_b
       horizons: [1, 5, 21]
       test_start: "2025-01-01"
       min_train: 800
@@ -304,6 +304,7 @@ evaluation:
         trials: 15
         tune_every: 126
         refit_every: 42
+    direction: *daily # H1: kierunek zmiany kursu, ten sam plan
     barometer: # H2, wynik główny: regresja z dwiema cechami (zmiana kursu z 3 miesięcy i premia)
       horizons: [3, 6, 12]
       test_start: "2021-01-01"

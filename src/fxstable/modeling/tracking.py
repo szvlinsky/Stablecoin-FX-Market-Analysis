@@ -97,7 +97,7 @@ def log_evaluation(
         "since": str(result.since or ""),
     }
     count = 0
-    for (name, model), rows in result.metrics.groupby(["experiment", "model"]):
+    for (name, model), rows in result.shown.groupby(["experiment", "model"]):
         title = f"fxstable-{name}"
         if client.get_experiment_by_name(title) is None:
             client.create_experiment(title, artifact_location=(store.parent / "mlruns").as_uri())

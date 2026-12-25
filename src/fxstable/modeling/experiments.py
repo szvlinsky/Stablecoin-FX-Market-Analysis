@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ import pandas as pd
 from fxstable.config import Settings
 from fxstable.features.hypotheses import TABLES
 from fxstable.features.registry import FeatureError
-from fxstable.modeling.data import load_featureset
+from fxstable.modeling.data import FeatureSet, Kind, load_featureset
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast, score
 from fxstable.modeling.metrics import clark_west, holm
 from fxstable.modeling.models import SPACES, linear
@@ -49,41 +49,71 @@ class Task:
 
 @dataclass(frozen=True)
 class Evaluation:
-    """Wynik `evaluate`: prognozy (długa tabela), miary i parametry użyte w blokach testowych."""
+    """Wynik `evaluate`: prognozy (długa tabela), miary i parametry użyte w blokach testowych.
+
+    `recent` to te same miary liczone tylko z części testu (`since` lub `seen` w `measure`).
+    """
 
     forecasts: pd.DataFrame
     metrics: pd.DataFrame
     parameters: pd.DataFrame
     optuna: bool
     since: date | None = None
+    recent: pd.DataFrame | None = None
+
+    @property
+    def shown(self) -> pd.DataFrame:
+        """Miary, o które pytał użytkownik: z podanego okresu albo z całego testu."""
+        return self.metrics if self.recent is None else self.recent
+
+    def whole(self) -> Evaluation:
+        """Ten sam wynik z miarami z całego testu."""
+        return replace(self, since=None, recent=None)
 
 
 # --- zadania --------------------------------------------------------------------------------------
 
 
-def _daily(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> list[Task]:
-    """H1: zmiana kursu w % dla walut zakresu potwierdzającego, ze stałą dla każdej waluty."""
+def pooled_task(
+    store: FeatureSet, currencies: Sequence[str], horizon: int, kind: Kind = "return"
+) -> Task:
+    """Panel dzienny wskazanych walut ze stałą dla każdej z nich.
+
+    `return`: zmiana kursu w %. `classification`: kierunek jako +0,5 (osłabienie) i -0,5, więc
+    prognoza zero znaczy „nie wiadomo” i te same miary działają bez zmian.
+    """
+    identity = [f"is_{currency}" for currency in currencies]
+    panel = store.task_frame(horizon, kind=kind)
+    panel = panel[panel["currency"].isin(currencies)].reset_index(drop=True)
+    # cecha pusta w całym zakresie (np. kurs równoległy poza ARS) nie wchodzi do modeli
+    filled = panel.notna().any()
+    target = 100 * panel["target"] if kind == "return" else panel["target"] - 0.5
+    flags = pd.DataFrame({f"is_{c}": (panel["currency"] == c).astype(float) for c in currencies})
+    panel = pd.concat([panel.assign(target=target, group="all"), flags], axis=1)
+    panel["cluster"] = panel["date"].dt.strftime("%Y-%m")
+    full = {
+        v: [c for c in store.columns(f"model_{v.lower()}") if filled[c]] + identity for v in "AB"
+    }
+    small = {v: [*store.columns(f"small_{v.lower()}"), *identity] for v in "AB"}
+    return Task("pooled", horizon, panel, full, small)
+
+
+def _pooled(
+    settings: Settings, features_dir: Path, cfg: ExperimentConfig, kind: Kind
+) -> list[Task]:
     store = load_featureset(features_dir, settings.split)
     currencies = settings.features.scopes["pooled"].currencies
-    identity = [f"is_{currency}" for currency in currencies]
-    tasks = []
-    for horizon in cfg.horizons:
-        panel = store.task_frame(horizon)
-        panel = panel[panel["currency"].isin(currencies)].reset_index(drop=True)
-        # cecha pusta w całym zakresie (np. kurs równoległy poza ARS) nie wchodzi do modeli
-        filled = panel.notna().any()
-        flags = pd.DataFrame(
-            {f"is_{c}": (panel["currency"] == c).astype(float) for c in currencies}
-        )
-        panel = pd.concat([panel.assign(target=100 * panel["target"], group="all"), flags], axis=1)
-        panel["cluster"] = panel["date"].dt.strftime("%Y-%m")
-        full = {
-            v: [c for c in store.columns(f"model_{v.lower()}") if filled[c]] + identity
-            for v in "AB"
-        }
-        small = {v: [*store.columns(f"small_{v.lower()}"), *identity] for v in "AB"}
-        tasks.append(Task("pooled", horizon, panel, full, small))
-    return tasks
+    return [pooled_task(store, currencies, horizon, kind) for horizon in cfg.horizons]
+
+
+def _daily(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> list[Task]:
+    """H1: wielkość zmiany kursu w zakresie potwierdzającym."""
+    return _pooled(settings, features_dir, cfg, "return")
+
+
+def _direction(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> list[Task]:
+    """H1: kierunek zmiany kursu w zakresie potwierdzającym."""
+    return _pooled(settings, features_dir, cfg, "classification")
 
 
 def _read(features_dir: Path, name: str) -> pd.DataFrame:
@@ -145,6 +175,7 @@ def _official(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> 
 Builder = Callable[[Settings, Path, ExperimentConfig], list[Task]]
 EXPERIMENTS: dict[str, Builder] = {
     "daily": _daily,
+    "direction": _direction,
     "barometer": _barometer,
     "monthly": _monthly,
     "overnight": _overnight,
@@ -245,10 +276,12 @@ def measure(
     frames: Sequence[pd.DataFrame],
     nested: str,
     since: date | None = None,
+    seen: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Tabela wyników eksperymentu; korekta Holma obejmuje wszystkie jego testy Clarka-Westa.
 
-    `since` zostawia prognozy wydane od tego dnia. Porównujemy modele na wspólnych wierszach.
+    `since` zostawia prognozy wydane od tego dnia, a `seen` pomija te, które są już w podanej tabeli
+    prognoz (ich wynik był znany). Porównujemy modele na wspólnych wierszach.
     """
     rows = []
     for task, frame in zip(tasks, frames, strict=True):
@@ -256,6 +289,12 @@ def measure(
         test = frame.dropna(subset=[f"{m}_{v}" for m in models for v in "AB"])
         if since is not None:
             test = test[test["date"] >= pd.Timestamp(since)]
+        if seen is not None:
+            chosen = (
+                seen[["experiment", "task", "horizon"]] == [name, task.name, task.horizon]
+            ).all(axis=1)
+            known = pd.MultiIndex.from_frame(seen.loc[chosen, ["currency", "origin"]])
+            test = test[~pd.MultiIndex.from_frame(test[["currency", "origin"]]).isin(known)]
         for group, part in test.groupby("group"):
             for model in models:
                 label = dict(zip(KEYS, (name, task.name, task.horizon, group, model), strict=True))
@@ -265,10 +304,14 @@ def measure(
 
 
 def _long(task: Task, frame: pd.DataFrame) -> pd.DataFrame:
-    """Prognozy w długiej postaci: wiersz na chwilę, walutę, model i wersję."""
+    """Prognozy w długiej postaci: wiersz na chwilę, walutę, model i wersję.
+
+    Grupa może być pusta (brak indeksu otwartości): miary jej nie obejmują, ale prognoza zostaje.
+    """
     keys = ["origin", "date", "currency", "group", "target"]
     models = [c for c in frame if str(c).endswith(("_A", "_B"))]
-    out = frame.melt(id_vars=keys, value_vars=models, value_name="forecast").dropna()
+    out = frame.melt(id_vars=keys, value_vars=models, value_name="forecast")
+    out = out.dropna(subset=["target", "forecast"])
     parts = out.pop("variable").str.rsplit("_", n=1, expand=True)
     return out.assign(task=task.name, horizon=task.horizon, model=parts[0], version=parts[1])
 
@@ -279,6 +322,7 @@ def evaluate(
     *,
     only: Sequence[str] | None = None,
     since: date | None = None,
+    seen: pd.DataFrame | None = None,
     on_result: Callable[[str, pd.DataFrame], None] = lambda name, table: None,
 ) -> Evaluation:
     """Liczy wskazane eksperymenty (domyślnie wszystkie z params.yaml) i zwraca komplet wyników."""
@@ -287,23 +331,28 @@ def evaluate(
     unknown = sorted(set(names) - {str(name) for name in config.experiments})
     if unknown:
         raise FeatureError(f"nieznane eksperymenty {unknown}; dostępne: {[*config.experiments]}")
-    forecasts, metrics, parameters = [], [], []
+    forecasts, metrics, parameters, recent = [], [], [], []
     for name in names:
         experiment = config.experiments[name]  # type: ignore[index]
         tasks = EXPERIMENTS[name](settings, features_dir, experiment)
         frames, chosen = _forecast(tasks, experiment, config)
-        table = measure(name, tasks, frames, experiment.nested_against, since)
+        table = measure(name, tasks, frames, experiment.nested_against)
+        late = table
+        if since is not None or seen is not None:
+            late = measure(name, tasks, frames, experiment.nested_against, since, seen)
+            recent.append(late)
         long = pd.concat([_long(t, f) for t, f in zip(tasks, frames, strict=True)])
         forecasts.append(long.assign(experiment=name))
         metrics.append(table)
         parameters.append(chosen.assign(experiment=name))
-        on_result(name, table)
+        on_result(name, late)
     return Evaluation(
         pd.concat(forecasts, ignore_index=True),
         pd.concat(metrics, ignore_index=True),
         pd.concat(parameters, ignore_index=True),
         config.optuna,
         since,
+        pd.concat(recent, ignore_index=True) if recent else None,
     )
 
 
@@ -333,12 +382,12 @@ def save(result: Evaluation, output_dir: Path, reports_dir: Path) -> list[Path]:
     reports_dir.mkdir(parents=True, exist_ok=True)
     files = [output_dir / name for name in ("forecasts.parquet", "metrics.csv", "parameters.csv")]
     result.forecasts.to_parquet(files[0], index=False)
-    result.metrics.to_csv(files[1], index=False, lineterminator="\n")
+    result.shown.to_csv(files[1], index=False, lineterminator="\n")
     result.parameters.to_csv(files[2], index=False, lineterminator="\n")
     report = {
         "optuna": result.optuna,
         "since": str(result.since) if result.since else None,
-        "metrics": nested_metrics(result.metrics),
+        "metrics": nested_metrics(result.shown),
     }
     files.append(reports_dir / "metrics.json")
     text = json.dumps(report, indent=2, ensure_ascii=False)
