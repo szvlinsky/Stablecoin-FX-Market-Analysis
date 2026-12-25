@@ -69,3 +69,13 @@ def test_parallel_run_equals_the_sequential_one() -> None:
         forecast, chosen = run(panel)
         pd.testing.assert_series_equal(together[key][0], forecast)
         pd.testing.assert_frame_equal(together[key][1], chosen)
+
+
+def test_fixed_parameters_skip_the_search_but_keep_blocks_and_refits() -> None:
+    panel = make_panel()
+    one_block = SETUP | {"blocks": [(60, 90)]}
+    tuned, chosen = tuned_forecast(panel, **one_block)
+    fixed = {"alpha": chosen.loc[0, "alpha"]}
+    forecast, history = tuned_forecast(panel, **one_block, fixed=fixed)
+    pd.testing.assert_series_equal(forecast, tuned)
+    assert history["validation_loss"].isna().all()
