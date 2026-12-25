@@ -12,7 +12,7 @@ from fxstable.ingestion.sources.base import (
     JsonGetter,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -53,8 +53,7 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
 
     def fetch(since: datetime | None) -> FetchOutput:  # historia jest mała: zawsze pełna
         payload = fetch_json(url, {"limit": "0", "format": "json"})
-        kept, dropped = keep_available(parse_index(payload), now_utc)
-        return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+        return known_output(parse_index(payload), now_utc)
 
     job = Job("fear_greed", "fear_greed", "Fear & Greed", FEAR_GREED, {}, fetch)
     return PlanResult([job], {})

@@ -1,12 +1,26 @@
 stages:
   ingest: # w wydaniu pracy zamrożony: dvc repro nie pobiera ponownie (odmroź: dvc unfreeze ingest)
     cmd: uv run fxstable ingest
-    frozen: false
+    frozen: true
     deps:
       - src/fxstable/cli.py
       - src/fxstable/config.py
       - src/fxstable/ingestion
-    params: [ingest, ccxt, yahoo_fx, yahoo_market, bluelytics, defillama, fred, fear_greed]
+    params:
+      - ingest
+      - ccxt
+      - yahoo_fx
+      - yahoo_market
+      - bluelytics
+      - defillama
+      - fred
+      - fear_greed
+      - bis
+      - argentina
+      - fixings
+      - imf
+      - bolivia
+      - p2p
     outs:
       - data/raw:
           persist: true
@@ -14,7 +28,12 @@ stages:
   select:
     cmd: uv run fxstable preprocess select
     deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
-    params: [sample, preprocess.currencies, preprocess.selection]
+    params:
+      - sample.start
+      - split.initial_train_end
+      - preprocess.currencies
+      - preprocess.selection
+      - preprocess.flags
     outs:
       - data/processed/series_stats.parquet
       - data/processed/series_candidates.parquet
@@ -30,6 +49,11 @@ stages:
       - data/processed/crypto_daily.parquet
       - data/processed/fx_daily.parquet
       - data/processed/reference_daily.parquet
+      - data/processed/crypto_hourly.parquet
+      - data/processed/fx_hourly.parquet
+      - data/processed/official_fixings.parquet
+      - data/processed/monthly_rates.parquet
+      - data/processed/p2p_prices.parquet
     metrics:
       - reports/preprocessing/standardize.json: {cache: false}
 
@@ -40,11 +64,14 @@ stages:
       - data/processed/fx_daily.parquet
       - data/processed/reference_daily.parquet
       - data/processed/series_selection.parquet
+      - data/processed/series_candidates.parquet
       - src/fxstable/preprocessing
     params:
       - sample
       - preprocess.currencies
+      - preprocess.consensus
       - preprocess.crypto_extra_lag_days
+      - preprocess.audited_currencies
       - preprocess.aux
       - preprocess.max_age_days
     outs:
@@ -52,28 +79,38 @@ stages:
     metrics:
       - reports/preprocessing/panel.json: {cache: false}
 
-  # features:
-  #   cmd: uv run fxstable features
-  #   deps: [data/processed/panel_daily.parquet, src/fxstable/features]
-  #   params: [sample, features.horizons, features.windows, features.lags,
-  #            features.stablecoin, features.groups, features.target_series]
-  #   outs: [data/features/dataset.parquet]
-  #
-  # train: # A i B uczone razem (wspólna próba)
-  #   matrix:
-  #     scope: [pooled, pooled_ex_ars, ars]
-  #     horizon: ${features.horizons}
-  #   cmd: uv run fxstable train --scope ${item.scope} --horizon ${item.horizon}
-  #   deps: [data/features/dataset.parquet, src/fxstable/modeling]
-  #   params: [sample, features.scopes, features.groups, features.sample_rule, evaluation, model]
-  #   outs:
-  #     - data/predictions/${item.scope}_h${item.horizon}.parquet
-  #     - reports/shap/${item.scope}_h${item.horizon}.csv
-  #   metrics:
-  #     - reports/train/${item.scope}_h${item.horizon}.json: {cache: false}
-  #
-  # evaluate:
-  #   cmd: uv run fxstable evaluate
-  #   deps: [data/predictions, src/fxstable/modeling/evaluate.py]
-  #   params: [evaluation.periods]
-  #   outs: [reports/evaluation]
+  features: # panel dzienny: cechy i cele wszystkich zakresów
+    cmd: uv run fxstable features
+    deps:
+      - data/processed/panel_daily.parquet
+      - src/fxstable/features
+    params:
+      - sample
+      - features
+    outs:
+      - data/features/dataset.parquet
+      - data/features/dictionary.csv
+    metrics:
+      - reports/features/features.json: {cache: false}
+
+  hypotheses: # po jednej tabeli na hipotezę, prosto z silver
+    cmd: uv run fxstable hypotheses
+    deps:
+      - data/processed/crypto_daily.parquet
+      - data/processed/crypto_hourly.parquet
+      - data/processed/fx_daily.parquet
+      - data/processed/official_fixings.parquet
+      - data/processed/monthly_rates.parquet
+      - data/processed/p2p_prices.parquet
+      - data/processed/reference_daily.parquet
+      - data/processed/series_selection.parquet
+      - src/fxstable/features
+    params:
+      - hypotheses
+    outs:
+      - data/features/hypotheses/clock.parquet
+      - data/features/hypotheses/monthly.parquet
+      - data/features/hypotheses/overnight.parquet
+      - data/features/hypotheses/official.parquet
+    metrics:
+      - reports/features/hypotheses.json: {cache: false}

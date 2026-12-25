@@ -12,9 +12,16 @@ pytest.importorskip("duckdb")
 
 from fxstable.catalog import latest_sql  # noqa: E402
 from fxstable.config import Settings  # noqa: E402
-from fxstable.ingestion.datasets import CCXT_MARKETS, CCXT_OHLCV, FRED, YAHOO_FX  # noqa: E402
+from fxstable.ingestion.datasets import (  # noqa: E402
+    CCXT_MARKETS,
+    CCXT_OHLCV,
+    FRED,
+    OFFICIAL_FIXINGS,
+    YAHOO_FX,
+)
 from fxstable.ingestion.storage import RawStore  # noqa: E402
 from fxstable.preprocessing.pipeline import (  # noqa: E402
+    TABLE_KEYS,
     Paths,
     run_panel,
     run_select,
@@ -36,7 +43,7 @@ def settings(make_settings: Callable[..., Settings]) -> Settings:
         yahoo_fx={"tickers": {"ARS": "USDARS=X"}},
         preprocess={
             "currencies": ["TRY", "ARS"],
-            "selection": {"min_history_days": 10, "min_median_volume": 0},
+            "selection": {"min_history_days": 5, "min_median_volume": 0},
             "aux": {
                 "usd_leg": {"venue": "bitfinex", "symbol": "USDT/USD"},
                 "btc": {"venue": "binance", "symbol": "BTC/USDT"},
@@ -99,6 +106,20 @@ def fx_row(index: int, day: pd.Timestamp) -> dict[str, Any]:
     }
 
 
+def fixing_row(day: pd.Timestamp) -> dict[str, Any]:
+    quoted = day.tz_localize("UTC") + pd.Timedelta(hours=13)
+    return {
+        "source": "nbp",
+        "base_ccy": "USD",
+        "quote_ccy": "PLN",
+        "date": day.date(),
+        "value": 3.6,
+        "quoted_from_utc": quoted,
+        "quoted_to_utc": quoted,
+        "available_at_utc": quoted,
+    }
+
+
 def fred_row(day: pd.Timestamp) -> dict[str, Any]:
     return {
         "series_id": "VIXCLS",
@@ -129,6 +150,8 @@ def raw_dir(tmp_path: Path) -> Path:
     store.append(YAHOO_FX, {"pair": "USDTRY"}, fx_rows, run_id="r1", fetched_at=FETCHED)
     fred_rows = [fred_row(day) for day in days]
     store.append(FRED, {"series_id": "VIXCLS"}, fred_rows, run_id="r1", fetched_at=FETCHED)
+    fixings = [fixing_row(day) for day in pd.bdate_range("2026-01-28", "2026-02-03")]
+    store.append(OFFICIAL_FIXINGS, {"source": "nbp"}, fixings, run_id="r1", fetched_at=FETCHED)
     return tmp_path / "raw"
 
 
@@ -150,6 +173,10 @@ def test_full_pipeline_produces_panel_without_violations(raw_dir: Path, settings
     assert report["invariants"]["duplicated_currency_date"] == 0
     assert all(count == 0 for count in report["invariants"].values())
 
+    rows = {name: len(pd.read_parquet(paths.table(name))) for name in TABLE_KEYS}
+    assert rows["official_fixings"] == 3  # 28-30 stycznia: nic po końcu próby
+    assert rows["p2p_prices"] == 0  # brak źródła daje pustą tabelę o znanym kontrakcie
+
     crypto = pd.read_parquet(paths.table("crypto_daily"))
     assert crypto["date"].min() == pd.Timestamp("2026-01-01", tz="UTC")  # historia sprzed próby
     assert crypto["date"].max() == pd.Timestamp("2026-01-30", tz="UTC")  # nic po końcu próby
@@ -164,8 +191,10 @@ def test_full_pipeline_produces_panel_without_violations(raw_dir: Path, settings
     assert row["cr_lc_close"] == 113.0  # świeca z 13.01: ostatnia zamknięta o 00:00 UTC 14.01
     assert row["fred_vixcls_age_d"] >= 0
     for stage in ("select", "standardize", "panel"):
-        report_json = json.loads((paths.reports_dir / f"{stage}.json").read_text("utf-8"))
-        assert report_json["config_fingerprint"] == settings.preprocess.fingerprint()
+        saved = (paths.reports_dir / f"{stage}.json").read_bytes()
+        assert b"\r" not in saved
+        report_json = json.loads(saved)
+        assert report_json["config_fingerprint"] == settings.silver_fingerprint()
 
 
 def test_raw_asof_hides_later_versions(raw_dir: Path) -> None:

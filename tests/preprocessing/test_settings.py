@@ -68,7 +68,7 @@ def test_sample_must_not_start_before_ingestion(make_settings: Callable[..., Set
 
 def test_preprocess_must_match_ingestion(make_settings: Callable[..., Settings]) -> None:
     with pytest.raises(ValidationError, match="USDPLN=X"):
-        make_settings(preprocess={"currencies": ["PLN"]})
+        make_settings(preprocess={"currencies": ["PLN"], "audited_currencies": ["PLN"]})
     unknown_venue = {"usd_leg": {"venue": "nope", "symbol": "USDT/USD"}}
     with pytest.raises(ValidationError, match="nope"):
         make_settings(preprocess={"aux": unknown_venue})
@@ -81,3 +81,9 @@ def test_processing_sections_do_not_change_ingestion_fingerprint(
     changed = make_settings(preprocess={"crypto_extra_lag_days": 1}, sample={"end": "2026-01-29"})
     assert changed.preprocess.fingerprint() != base.preprocess.fingerprint()
     assert changed.fingerprint() == base.fingerprint()
+
+
+def test_consensus_requires_at_least_one_venue(make_settings: Callable[..., Settings]) -> None:
+    assert make_settings().preprocess.consensus.min_venues == 2
+    with pytest.raises(ValidationError):
+        make_settings(preprocess={"consensus": {"min_venues": 0}})

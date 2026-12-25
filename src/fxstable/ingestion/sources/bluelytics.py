@@ -12,7 +12,7 @@ from fxstable.ingestion.sources.base import (
     JsonGetter,
     PlanResult,
     day_start,
-    keep_available,
+    known_output,
 )
 
 if TYPE_CHECKING:
@@ -51,8 +51,7 @@ def plan(settings: Settings, *, now: datetime, fetch_json: JsonGetter) -> PlanRe
     now_utc = now.astimezone(UTC)
 
     def fetch(since: datetime | None) -> FetchOutput:  # historia jest mała: zawsze pełna
-        kept, dropped = keep_available(parse_evolution(fetch_json(url, None)), now_utc)
-        return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+        return known_output(parse_evolution(fetch_json(url, None)), now_utc)
 
     job = Job("bluelytics", "bluelytics", "ARS oficial+blue", BLUELYTICS, {}, fetch)
     return PlanResult([job], {})

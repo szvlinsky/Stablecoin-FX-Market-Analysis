@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from fxstable.ingestion.datasets import YAHOO_MARKET
 from fxstable.ingestion.errors import classify_error, short_message
-from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult, day_start, keep_available
+from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult, day_start, known_output
 from fxstable.ingestion.sources.yahoo_fx import Bar, Downloader
 from fxstable.ingestion.sources.yahoo_fx import yfinance_download as yfinance_download
 
@@ -44,8 +44,7 @@ def _job(
             ticker,
             download(ticker, start, now.date() + timedelta(days=1)),
         )
-        kept, dropped = keep_available(rows, now)
-        return FetchOutput(kept, {"dropped_unavailable": dropped} if dropped else {})
+        return known_output(rows, now)
 
     return Job(
         "yahoo_market",

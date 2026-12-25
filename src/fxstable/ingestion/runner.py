@@ -37,7 +37,7 @@ class JobResult:
     source: str
     label: str
     dataset: str
-    status: str  # ok | empty | error
+    status: str  # ok | empty (brak historii) | stale (jest historia, brak odpowiedzi) | error
     n_fetched: int = 0
     n_new: int = 0
     n_changed: int = 0
@@ -52,11 +52,12 @@ def new_run_id(moment: datetime) -> str:
 
 
 def run_job(
-    job: Job, store: Store, *, run_id: str, fetched_at: datetime, overlap_days: int
+    job: Job, store: Store, *, run_id: str, fetched_at: datetime, overlap_days: int | None
 ) -> JobResult:
+    """`overlap_days=None` pobiera całą historię od nowa (np. po zmianie reguły dostępności)."""
     try:
         last = store.max_time(job.dataset, job.partition)
-        since = last - timedelta(days=overlap_days) if last else None
+        since = None if last is None or overlap_days is None else last - timedelta(overlap_days)
         output = job.fetch(since)
         stats = store.append(
             job.dataset, job.partition, output.rows, run_id=run_id, fetched_at=fetched_at
@@ -70,7 +71,7 @@ def run_job(
             error_kind=classify_error(exc),
             error=short_message(exc),
         )
-    status = "empty" if (not output.rows and last is None) else "ok"
+    status = "ok" if output.rows else ("empty" if last is None else "stale")
     return JobResult(
         job.source,
         job.label,
@@ -90,7 +91,7 @@ def run_jobs(
     *,
     run_id: str,
     fetched_at: datetime,
-    overlap_days: int,
+    overlap_days: int | None,
     workers: int,
     on_result: Callable[[JobResult], None] | None = None,
 ) -> list[JobResult]:
@@ -144,4 +145,5 @@ def write_manifest(
         "results": [asdict(r) for r in results],
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    text = json.dumps(manifest, indent=2, ensure_ascii=False)
+    path.write_text(text, encoding="utf-8", newline="\n")

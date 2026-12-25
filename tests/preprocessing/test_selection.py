@@ -1,7 +1,14 @@
+import numpy as np
 import pandas as pd
 import pytest
 
-from fxstable.preprocessing.selection import choose_series, evaluate_candidates
+from fxstable.preprocessing.selection import (
+    choose_series,
+    consensus_series,
+    evaluate_candidates,
+    picks_for,
+)
+from fxstable.preprocessing.series_stats import compute_series_stats, daily_premiums, in_window
 from fxstable.preprocessing.settings import SelectionConfig
 from fxstable.preprocessing.validate import PreprocessingError
 
@@ -130,3 +137,103 @@ def test_manual_pick_of_unknown_series_fails_loudly() -> None:
     )
     with pytest.raises(PreprocessingError, match="nope"):
         choose_series(cand, ["TRY"], cfg)
+
+
+def test_consensus_series_takes_qualifying_venues_and_picks() -> None:
+    result = candidates(
+        stats_row("a", "USDT/TRY"),
+        stats_row("b", "USDT/TRY", history_days=100),  # odpada
+        stats_row("c", "USDT/TRY"),
+        stats_row("d", "USDC/TRY"),  # inny stablecoin
+    )
+    assert consensus_series(result, [("z", "USDT/TRY")], "TRY", "USDT") == [
+        ("a", "USDT/TRY"),
+        ("c", "USDT/TRY"),
+        ("z", "USDT/TRY"),
+    ]
+
+
+def premium(noise: float, days: int = 200, seed: int = 0) -> pd.Series:
+    """Wspólny ruch premii plus własny szum giełdy o odchyleniu `noise`."""
+    index = pd.date_range("2024-01-01", periods=days)
+    common = np.random.default_rng(1).normal(size=days)
+    return pd.Series(common + noise * np.random.default_rng(seed).normal(size=days), index=index)
+
+
+def test_venue_much_noisier_than_the_leader_is_rejected() -> None:
+    rows = (
+        stats_row("lead", "USDT/PLN", vol_median=9e6),
+        stats_row("calm", "USDT/PLN", vol_median=3e6),
+        stats_row("noisy", "USDT/PLN", vol_median=5e6),
+        stats_row("short", "USDT/PLN", vol_median=2e6),
+        stats_row("thin", "USDT/PLN", vol_median=1.0),
+    )
+    premiums = {
+        ("lead", "USDT/PLN"): premium(0.0),
+        ("calm", "USDT/PLN"): premium(0.3, seed=2),
+        ("noisy", "USDT/PLN"): premium(3.0, seed=3),
+        ("short", "USDT/PLN"): premium(3.0, days=30, seed=4),  # za mało dni, żeby oceniać szum
+        ("thin", "USDT/PLN"): premium(3.0, seed=5),
+    }
+    result = evaluate_candidates(
+        pd.DataFrame(list(rows)), SelectionConfig.model_validate({}), premiums
+    ).set_index("venue")
+    assert result["qualifies"].to_dict() == {
+        "lead": True, "calm": True, "noisy": False, "short": True, "thin": False,
+    }  # fmt: skip
+    assert result.loc["noisy", "reasons"] == "szum>1.5x_lidera"
+    assert "wolumen<" in str(result.loc["thin", "reasons"])  # odpada wcześniej, bez oceny szumu
+    assert result["noise_ratio"].notna().to_dict() == {
+        "lead": False, "calm": True, "noisy": True, "short": False, "thin": False,
+    }  # fmt: skip
+
+
+def test_daily_premium_compares_prices_from_the_same_midnight() -> None:
+    opened = pd.date_range("2026-01-05", periods=2, tz="UTC")  # poniedziałek i wtorek
+    candles = pd.DataFrame(
+        {"venue": "a", "symbol": "USDT/TRY", "quote": "TRY", "open_time_utc": opened,
+         "close": [30.3, 31.0]}
+    )  # fmt: skip
+    fx = pd.DataFrame(
+        {"pair": "USDTRY", "date": pd.to_datetime(["2026-01-05", "2026-01-06", "2026-01-07"]),
+         "close": [29.0, 30.0, 31.0], "bad_tick": [False, False, True]}
+    )  # fmt: skip
+    (series,) = daily_premiums(candles, fx).values()
+    # świeca z 5.01 zamyka się o 00:00 UTC 6.01, czyli w chwili kursu z 6.01; błędny kurs wypada
+    assert series.index.tolist() == [pd.Timestamp("2026-01-06")]
+    assert series.iloc[0] == pytest.approx(100 * np.log(30.3 / 30.0))
+
+
+def test_statistics_describe_the_last_continuous_listing() -> None:
+    days = [*pd.date_range("2024-01-01", periods=5), *pd.date_range("2024-06-01", periods=10)]
+    opened = pd.DatetimeIndex([d for d in days if d.day != 4 or d.month != 6]).tz_localize("UTC")
+    candles = pd.DataFrame(
+        {"venue": "a", "symbol": "USDT/ZAR", "base": "USDT", "quote": "ZAR",
+         "open_time_utc": opened, "volume": [0.0] * 5 + [2.0] * 9}
+    )  # fmt: skip
+    (row,) = compute_series_stats(candles, pd.DataFrame(), 14).to_dict("records")
+    assert row["first_day"] == pd.Timestamp("2024-06-01")
+    assert (row["n_obs"], row["history_days"], row["longest_gap_days"]) == (9, 9, 1)
+    assert (row["missing_share"], row["zero_volume_share"], row["vol_median"]) == (0.1, 0.0, 2.0)
+
+
+def test_selection_window_includes_both_end_days() -> None:
+    candles = pd.DataFrame({"open_time_utc": pd.date_range("2026-01-01", periods=10, tz="UTC")})
+    window = in_window(
+        candles, pd.Timestamp("2026-01-03").date(), pd.Timestamp("2026-01-05").date()
+    )
+    assert window["open_time_utc"].dt.day.tolist() == [3, 4, 5]
+
+
+def test_picks_combine_the_saved_selection_with_consensus_venues() -> None:
+    cand = candidates(
+        stats_row("binance", "USDT/TRY", vol_median=25e6),
+        stats_row("okx", "USDT/TRY", vol_median=7e6),
+        stats_row("btcturk", "USDT/TRY", vol_median=5e6),
+    )
+    chosen = choose_series(cand, ["TRY"], SelectionConfig.model_validate({}))
+    picks = picks_for(chosen, cand, "TRY", "USDT")
+    assert picks is not None
+    assert (picks.primary, picks.secondary) == (("binance", "USDT/TRY"), ("okx", "USDT/TRY"))
+    assert [venue for venue, _ in picks.consensus] == ["binance", "btcturk", "okx"]
+    assert picks_for(chosen, cand, "ARS", "USDT") is None

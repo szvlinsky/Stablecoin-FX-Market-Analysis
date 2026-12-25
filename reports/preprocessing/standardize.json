@@ -1,0 +1,1075 @@
+{
+  "config_fingerprint": "48d9be1a2ebea5e0",
+  "sample": [
+    "2020-01-01",
+    "2026-11-30"
+  ],
+  "raw_asof": null,
+  "crypto": {
+    "binance BTC/USDT": {
+      "n": 3393,
+      "zero_volume": 0,
+      "price_jumps": 14,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/ARS": {
+      "n": 97,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/BRL": {
+      "n": 476,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/IDR": {
+      "n": 367,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/MXN": {
+      "n": 322,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/PLN": {
+      "n": 538,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": true,
+      "history_capped": false
+    },
+    "binance USDC/TRY": {
+      "n": 916,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/USD": {
+      "n": 378,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDC/USDT": {
+      "n": 2743,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 2,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/ARS": {
+      "n": 1313,
+      "zero_volume": 0,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/BRL": {
+      "n": 2240,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/COP": {
+      "n": 909,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/IDR": {
+      "n": 367,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/KZT": {
+      "n": 211,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/MXN": {
+      "n": 965,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/NGN": {
+      "n": 1274,
+      "zero_volume": 0,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": true,
+      "history_capped": false
+    },
+    "binance USDT/PLN": {
+      "n": 1175,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": true,
+      "history_capped": false
+    },
+    "binance USDT/TRY": {
+      "n": 2533,
+      "zero_volume": 0,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/UAH": {
+      "n": 2288,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": true,
+      "history_capped": false
+    },
+    "binance USDT/USD": {
+      "n": 378,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "binance USDT/ZAR": {
+      "n": 1643,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 2,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitfinex USDC/USD": {
+      "n": 2882,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitfinex USDT/USD": {
+      "n": 2926,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitget USDC/EUR": {
+      "n": 1021,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitget USDC/USD": {
+      "n": 354,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitget USDT/BRL": {
+      "n": 1463,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitget USDT/EUR": {
+      "n": 1400,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitget USDT/USD": {
+      "n": 354,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bithumb USDC/KRW": {
+      "n": 1087,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bithumb USDT/KRW": {
+      "n": 1089,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitso USDT/ARS": {
+      "n": 1327,
+      "zero_volume": 2,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitso USDT/COP": {
+      "n": 1415,
+      "zero_volume": 7,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bitso USDT/MXN": {
+      "n": 1350,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "btcturk USDC/TRY": {
+      "n": 2147,
+      "zero_volume": 0,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "btcturk USDT/TRY": {
+      "n": 3066,
+      "zero_volume": 0,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bybit USDC/EUR": {
+      "n": 1183,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bybit USDT/EUR": {
+      "n": 1454,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bybit USDT/PLN": {
+      "n": 820,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "bybit USDT/USD": {
+      "n": 229,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "foxbit USDC/BRL": {
+      "n": 1826,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "foxbit USDT/BRL": {
+      "n": 2064,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "indodax USDC/IDR": {
+      "n": 2842,
+      "zero_volume": 3,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "indodax USDT/IDR": {
+      "n": 3021,
+      "zero_volume": 2,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "kraken USDC/AUD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDC/CAD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 2,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDC/CHF": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDC/EUR": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDC/GBP": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDC/USD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/AUD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/CAD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 2,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/CHF": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/EUR": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/GBP": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/JPY": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "kraken USDT/USD": {
+      "n": 716,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": true
+    },
+    "luno USDC/NGN": {
+      "n": 1623,
+      "zero_volume": 434,
+      "price_jumps": 8,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "luno USDC/ZAR": {
+      "n": 1623,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "luno USDT/IDR": {
+      "n": 1215,
+      "zero_volume": 275,
+      "price_jumps": 2,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "luno USDT/NGN": {
+      "n": 1215,
+      "zero_volume": 182,
+      "price_jumps": 1,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "luno USDT/ZAR": {
+      "n": 1215,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDC/AUD": {
+      "n": 837,
+      "zero_volume": 105,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDC/BRL": {
+      "n": 938,
+      "zero_volume": 9,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDC/EUR": {
+      "n": 1089,
+      "zero_volume": 22,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDC/PLN": {
+      "n": 62,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDC/TRY": {
+      "n": 323,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDT/AUD": {
+      "n": 837,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDT/BRL": {
+      "n": 1027,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDT/EUR": {
+      "n": 1111,
+      "zero_volume": 5,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDT/TRY": {
+      "n": 1125,
+      "zero_volume": 40,
+      "price_jumps": 2,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "okx USDT/USD": {
+      "n": 725,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "upbit USDC/KRW": {
+      "n": 823,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "upbit USDT/KRW": {
+      "n": 907,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDC/CHF": {
+      "n": 77,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDC/EUR": {
+      "n": 761,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDC/GBP": {
+      "n": 148,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDC/TRY": {
+      "n": 693,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDC/USD": {
+      "n": 259,
+      "zero_volume": 2,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/CHF": {
+      "n": 77,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/EUR": {
+      "n": 2289,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/GBP": {
+      "n": 1393,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/KZT": {
+      "n": 1657,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/PLN": {
+      "n": 1393,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/TRY": {
+      "n": 1580,
+      "zero_volume": 0,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/UAH": {
+      "n": 2391,
+      "zero_volume": 1,
+      "price_jumps": 0,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    },
+    "whitebit USDT/USD": {
+      "n": 2365,
+      "zero_volume": 12,
+      "price_jumps": 2,
+      "segments": 1,
+      "utc_aligned": true,
+      "delisted": false,
+      "history_capped": false
+    }
+  },
+  "fx": {
+    "AUDUSD": {
+      "jump": 1,
+      "stale_quote": 1,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "EURUSD": {
+      "jump": 0,
+      "stale_quote": 6,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "GBPUSD": {
+      "jump": 0,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDARS": {
+      "jump": 13,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDBRL": {
+      "jump": 6,
+      "stale_quote": 8,
+      "nonpositive": 0,
+      "bad_tick": 1
+    },
+    "USDCAD": {
+      "jump": 0,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDCHF": {
+      "jump": 0,
+      "stale_quote": 2,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDCOP": {
+      "jump": 4,
+      "stale_quote": 27,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDIDR": {
+      "jump": 2,
+      "stale_quote": 29,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDINR": {
+      "jump": 0,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDJPY": {
+      "jump": 0,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDKRW": {
+      "jump": 0,
+      "stale_quote": 6,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDKZT": {
+      "jump": 3,
+      "stale_quote": 20,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDMXN": {
+      "jump": 1,
+      "stale_quote": 2,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDNGN": {
+      "jump": 59,
+      "stale_quote": 496,
+      "nonpositive": 0,
+      "bad_tick": 18
+    },
+    "USDPHP": {
+      "jump": 0,
+      "stale_quote": 20,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDPLN": {
+      "jump": 0,
+      "stale_quote": 3,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDTRY": {
+      "jump": 18,
+      "stale_quote": 1,
+      "nonpositive": 0,
+      "bad_tick": 1
+    },
+    "USDUAH": {
+      "jump": 2,
+      "stale_quote": 87,
+      "nonpositive": 0,
+      "bad_tick": 0
+    },
+    "USDZAR": {
+      "jump": 6,
+      "stale_quote": 0,
+      "nonpositive": 0,
+      "bad_tick": 3
+    }
+  },
+  "reference": {
+    "argentina_ccl": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "argentina_deposit_30d": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "argentina_mep": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_ar": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_br": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_co": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_id": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_kr": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_mx": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_pl": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_tr": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bis_us": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bluelytics_blue": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "bluelytics_oficial": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_dai": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_total": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_usdc": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_usdt": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_usdt_ethereum": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "defillama_usdt_tron": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fear_greed_index": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dcoilbrenteu": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dff": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dgs10": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dgs2": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dgs3mo": {
+      "jump": 0,
+      "nonpositive": 2
+    },
+    "fred_dtwexbgs": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_dtwexemegs": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "fred_vixcls": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "yahoo_market_brent": {
+      "jump": 17,
+      "nonpositive": 0
+    },
+    "yahoo_market_coffee": {
+      "jump": 1,
+      "nonpositive": 0
+    },
+    "yahoo_market_copper": {
+      "jump": 2,
+      "nonpositive": 0
+    },
+    "yahoo_market_dxy": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "yahoo_market_eem": {
+      "jump": 2,
+      "nonpositive": 0
+    },
+    "yahoo_market_emb": {
+      "jump": 0,
+      "nonpositive": 0
+    },
+    "yahoo_market_gold": {
+      "jump": 1,
+      "nonpositive": 0
+    },
+    "yahoo_market_move": {
+      "jump": 95,
+      "nonpositive": 0
+    },
+    "yahoo_market_soybean": {
+      "jump": 1,
+      "nonpositive": 0
+    },
+    "yahoo_market_spx": {
+      "jump": 1,
+      "nonpositive": 0
+    }
+  },
+  "rows": {
+    "crypto_daily": 100932,
+    "fx_daily": 51564,
+    "reference_daily": 112956,
+    "crypto_hourly": 533458,
+    "fx_hourly": 143124,
+    "official_fixings": 25359,
+    "monthly_rates": 4093,
+    "p2p_prices": 35653
+  },
+  "violations": []
+}

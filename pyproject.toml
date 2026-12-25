@@ -1,7 +1,7 @@
 [project]
 name = "fxstable"
 version = "0.1.0"
-description = "Add your description here"
+description = "Czy zmienne stablecoinowe (USDT, USDC) wspierają prognozę kursów walut rynków wschodzących?"
 readme = "README.md"
 authors = [
     { name = "Wiktor Szyliński", email = "szylinskiwiktor@gmail.com" }
@@ -13,13 +13,13 @@ dependencies = [
     "dvc>=3.67.1",
     "httpx>=0.29.0",
     "ipykernel>=7.4.0",
+    "jinja2>=3.1.6",
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
-    "scipy>=1.18.1",
     "typer>=0.29.3",
     "yfinance>=1.7.0",
 ]
@@ -41,6 +41,16 @@ dev = [
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
+modeling = [ # modele (fxstable.modeling i notatniki), strojenie (Optuna) i wyjaśnienia (SHAP)
+    "catboost>=1.2.8",
+    "joblib>=1.5",
+    "lightgbm>=4.6",
+    "optuna>=4.0",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.16",
+    "shap>=0.50",
+    "xgboost-cpu>=3.4.1",
+]
 
 [tool.ruff]
 line-length = 100
@@ -49,6 +59,9 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "N", "C4"]
+
+[tool.ruff.lint.per-file-ignores]
+"notebooks/*" = ["E501", "C408"]  # notatniki: długie linie i dict(...) są czytelne
 
 [tool.mypy]
 strict = true
@@ -63,3 +76,6 @@ markers = ["integration: testy uderzające w prawdziwe API (pomijane w CI)"]
 [[tool.mypy.overrides]]
 module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*"]
 ignore_missing_imports = true
+
+[tool.uv]
+default-groups = ["dev", "modeling"]

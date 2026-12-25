@@ -1,0 +1,540 @@
+{
+  "config_fingerprint": "48d9be1a2ebea5e0",
+  "sample": [
+    "2020-01-01",
+    "2026-11-30"
+  ],
+  "raw_asof": null,
+  "crypto_extra_lag_days": 0,
+  "skipped": {},
+  "rows": {
+    "ARS": 2586,
+    "BRL": 2586,
+    "COP": 2586,
+    "IDR": 2586,
+    "KRW": 2586,
+    "KZT": 2586,
+    "MXN": 2586,
+    "NGN": 2586,
+    "PLN": 2586,
+    "TRY": 2586,
+    "UAH": 2586,
+    "ZAR": 2586
+  },
+  "rows_in_sample": {
+    "ARS": 1804,
+    "BRL": 1804,
+    "COP": 1804,
+    "IDR": 1804,
+    "KRW": 1804,
+    "KZT": 1804,
+    "MXN": 1804,
+    "NGN": 1804,
+    "PLN": 1804,
+    "TRY": 1804,
+    "UAH": 1804,
+    "ZAR": 1804
+  },
+  "first_date": {
+    "ARS": "2017-01-02",
+    "BRL": "2017-01-02",
+    "COP": "2017-01-02",
+    "IDR": "2017-01-02",
+    "KRW": "2017-01-02",
+    "KZT": "2017-01-02",
+    "MXN": "2017-01-02",
+    "NGN": "2017-01-02",
+    "PLN": "2017-01-02",
+    "TRY": "2017-01-02",
+    "UAH": "2017-01-02",
+    "ZAR": "2017-01-02"
+  },
+  "first_date_with_crypto": {
+    "ARS": "2023-05-01",
+    "BRL": "2020-10-14",
+    "COP": "2023-01-17",
+    "IDR": "2018-08-27",
+    "KRW": "2023-12-08",
+    "KZT": "2022-05-20",
+    "MXN": "2023-03-23",
+    "NGN": "2020-09-14",
+    "PLN": "2023-04-17",
+    "TRY": "2019-12-26",
+    "UAH": "2020-05-18",
+    "ZAR": "2020-03-30"
+  },
+  "rows_by_venue": {
+    "ARS": {
+      "binance": 936
+    },
+    "BRL": {
+      "binance": 1599
+    },
+    "COP": {
+      "bitso": 1010
+    },
+    "IDR": {
+      "indodax": 1804
+    },
+    "KRW": {
+      "bithumb": 777
+    },
+    "KZT": {
+      "whitebit": 1182
+    },
+    "MXN": {
+      "bitso": 963
+    },
+    "NGN": {
+      "binance": 911
+    },
+    "PLN": {
+      "binance": 840,
+      "bybit": 106
+    },
+    "TRY": {
+      "binance": 1804
+    },
+    "UAH": {
+      "whitebit": 1706
+    },
+    "ZAR": {
+      "binance": 1173
+    }
+  },
+  "missing_share_in_sample": {
+    "ARS": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.4812,
+      "cr_usd_close": 0.0
+    },
+    "BRL": {
+      "fx": 0.0033,
+      "cr_lc_close": 0.1136,
+      "cr_usd_close": 0.0
+    },
+    "COP": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.4401,
+      "cr_usd_close": 0.0
+    },
+    "IDR": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.0,
+      "cr_usd_close": 0.0
+    },
+    "KRW": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.5693,
+      "cr_usd_close": 0.0
+    },
+    "KZT": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.3448,
+      "cr_usd_close": 0.0
+    },
+    "MXN": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.4662,
+      "cr_usd_close": 0.0
+    },
+    "NGN": {
+      "fx": 0.01,
+      "cr_lc_close": 0.495,
+      "cr_usd_close": 0.0
+    },
+    "PLN": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.4756,
+      "cr_usd_close": 0.0
+    },
+    "TRY": {
+      "fx": 0.0033,
+      "cr_lc_close": 0.0,
+      "cr_usd_close": 0.0
+    },
+    "UAH": {
+      "fx": 0.0028,
+      "cr_lc_close": 0.0543,
+      "cr_usd_close": 0.0
+    },
+    "ZAR": {
+      "fx": 0.0044,
+      "cr_lc_close": 0.3498,
+      "cr_usd_close": 0.0
+    }
+  },
+  "consensus_venues_median": {
+    "ARS": 2.0,
+    "BRL": 2.0,
+    "COP": 1.0,
+    "IDR": 1.0,
+    "KRW": 0.0,
+    "KZT": 1.0,
+    "MXN": 1.0,
+    "NGN": 1.0,
+    "PLN": 1.0,
+    "TRY": 3.0,
+    "UAH": 2.0,
+    "ZAR": 1.0
+  },
+  "age_days": {
+    "cr_lc_age_d": {
+      "50%": 0.0,
+      "95%": 334.0,
+      "max": 997.0
+    },
+    "cr_usd_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "btc_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "usdc_usdt_age_d": {
+      "50%": 0.0,
+      "95%": 38.0,
+      "max": 164.0
+    },
+    "cr2_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 62.0
+    },
+    "argentina_ccl_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "argentina_deposit_30d_age_d": {
+      "50%": 0.0,
+      "95%": 3.0,
+      "max": 5.0
+    },
+    "argentina_mep_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "bis_ar_age_d": {
+      "50%": 0.0,
+      "95%": 381.0,
+      "max": 507.0
+    },
+    "bis_br_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "bis_co_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 1.0
+    },
+    "bis_id_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 11.0
+    },
+    "bis_kr_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 7.0
+    },
+    "bis_mx_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 2.0
+    },
+    "bis_pl_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 5.0
+    },
+    "bis_tr_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 6.0
+    },
+    "bis_us_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "bluelytics_blue_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 2.0
+    },
+    "bluelytics_oficial_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 2.0
+    },
+    "defillama_dai_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "defillama_total_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "defillama_usdc_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "defillama_usdt_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "defillama_usdt_ethereum_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "defillama_usdt_tron_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "fear_greed_index_age_d": {
+      "50%": 0.0,
+      "95%": 0.0,
+      "max": 0.0
+    },
+    "fred_dcoilbrenteu_age_d": {
+      "50%": 4.0,
+      "95%": 6.0,
+      "max": 7.0
+    },
+    "fred_dff_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "fred_dgs10_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "fred_dgs2_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "fred_dgs3mo_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "fred_dtwexbgs_age_d": {
+      "50%": 2.0,
+      "95%": 6.0,
+      "max": 7.0
+    },
+    "fred_dtwexemegs_age_d": {
+      "50%": 2.0,
+      "95%": 6.0,
+      "max": 7.0
+    },
+    "fred_vixcls_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_brent_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_coffee_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_copper_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_dxy_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_eem_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_emb_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_gold_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_move_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_soybean_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    },
+    "yahoo_market_spx_age_d": {
+      "50%": 0.0,
+      "95%": 2.0,
+      "max": 3.0
+    }
+  },
+  "masked_by_max_age": {
+    "cr_lc_age_d": 1278,
+    "cr_usd_age_d": 0,
+    "btc_age_d": 0,
+    "usdc_usdt_age_d": 1380,
+    "cr2_age_d": 41,
+    "argentina_ccl_age_d": 0,
+    "argentina_deposit_30d_age_d": 0,
+    "argentina_mep_age_d": 0,
+    "bis_ar_age_d": 4212,
+    "bis_br_age_d": 0,
+    "bis_co_age_d": 0,
+    "bis_id_age_d": 0,
+    "bis_kr_age_d": 0,
+    "bis_mx_age_d": 0,
+    "bis_pl_age_d": 0,
+    "bis_tr_age_d": 0,
+    "bis_us_age_d": 0,
+    "bluelytics_blue_age_d": 0,
+    "bluelytics_oficial_age_d": 0,
+    "defillama_dai_age_d": 0,
+    "defillama_total_age_d": 0,
+    "defillama_usdc_age_d": 0,
+    "defillama_usdt_age_d": 0,
+    "defillama_usdt_ethereum_age_d": 0,
+    "defillama_usdt_tron_age_d": 0,
+    "fear_greed_index_age_d": 0,
+    "fred_dcoilbrenteu_age_d": 0,
+    "fred_dff_age_d": 0,
+    "fred_dgs10_age_d": 0,
+    "fred_dgs2_age_d": 0,
+    "fred_dgs3mo_age_d": 0,
+    "fred_dtwexbgs_age_d": 0,
+    "fred_dtwexemegs_age_d": 0,
+    "fred_vixcls_age_d": 0,
+    "yahoo_market_brent_age_d": 0,
+    "yahoo_market_coffee_age_d": 0,
+    "yahoo_market_copper_age_d": 0,
+    "yahoo_market_dxy_age_d": 0,
+    "yahoo_market_eem_age_d": 0,
+    "yahoo_market_emb_age_d": 0,
+    "yahoo_market_gold_age_d": 0,
+    "yahoo_market_move_age_d": 0,
+    "yahoo_market_soybean_age_d": 0,
+    "yahoo_market_spx_age_d": 0
+  },
+  "invariants": {
+    "cr_lc_avail>origin": 0,
+    "cr_lc_age_d<0": 0,
+    "cr_usd_avail>origin": 0,
+    "cr_usd_age_d<0": 0,
+    "btc_avail>origin": 0,
+    "btc_age_d<0": 0,
+    "usdc_usdt_avail>origin": 0,
+    "usdc_usdt_age_d<0": 0,
+    "cr2_avail>origin": 0,
+    "cr2_age_d<0": 0,
+    "argentina_ccl_avail>origin": 0,
+    "argentina_ccl_age_d<0": 0,
+    "argentina_deposit_30d_avail>origin": 0,
+    "argentina_deposit_30d_age_d<0": 0,
+    "argentina_mep_avail>origin": 0,
+    "argentina_mep_age_d<0": 0,
+    "bis_ar_avail>origin": 0,
+    "bis_ar_age_d<0": 0,
+    "bis_br_avail>origin": 0,
+    "bis_br_age_d<0": 0,
+    "bis_co_avail>origin": 0,
+    "bis_co_age_d<0": 0,
+    "bis_id_avail>origin": 0,
+    "bis_id_age_d<0": 0,
+    "bis_kr_avail>origin": 0,
+    "bis_kr_age_d<0": 0,
+    "bis_mx_avail>origin": 0,
+    "bis_mx_age_d<0": 0,
+    "bis_pl_avail>origin": 0,
+    "bis_pl_age_d<0": 0,
+    "bis_tr_avail>origin": 0,
+    "bis_tr_age_d<0": 0,
+    "bis_us_avail>origin": 0,
+    "bis_us_age_d<0": 0,
+    "bluelytics_blue_avail>origin": 0,
+    "bluelytics_blue_age_d<0": 0,
+    "bluelytics_oficial_avail>origin": 0,
+    "bluelytics_oficial_age_d<0": 0,
+    "defillama_dai_avail>origin": 0,
+    "defillama_dai_age_d<0": 0,
+    "defillama_total_avail>origin": 0,
+    "defillama_total_age_d<0": 0,
+    "defillama_usdc_avail>origin": 0,
+    "defillama_usdc_age_d<0": 0,
+    "defillama_usdt_avail>origin": 0,
+    "defillama_usdt_age_d<0": 0,
+    "defillama_usdt_ethereum_avail>origin": 0,
+    "defillama_usdt_ethereum_age_d<0": 0,
+    "defillama_usdt_tron_avail>origin": 0,
+    "defillama_usdt_tron_age_d<0": 0,
+    "fear_greed_index_avail>origin": 0,
+    "fear_greed_index_age_d<0": 0,
+    "fred_dcoilbrenteu_avail>origin": 0,
+    "fred_dcoilbrenteu_age_d<0": 0,
+    "fred_dff_avail>origin": 0,
+    "fred_dff_age_d<0": 0,
+    "fred_dgs10_avail>origin": 0,
+    "fred_dgs10_age_d<0": 0,
+    "fred_dgs2_avail>origin": 0,
+    "fred_dgs2_age_d<0": 0,
+    "fred_dgs3mo_avail>origin": 0,
+    "fred_dgs3mo_age_d<0": 0,
+    "fred_dtwexbgs_avail>origin": 0,
+    "fred_dtwexbgs_age_d<0": 0,
+    "fred_dtwexemegs_avail>origin": 0,
+    "fred_dtwexemegs_age_d<0": 0,
+    "fred_vixcls_avail>origin": 0,
+    "fred_vixcls_age_d<0": 0,
+    "yahoo_market_brent_avail>origin": 0,
+    "yahoo_market_brent_age_d<0": 0,
+    "yahoo_market_coffee_avail>origin": 0,
+    "yahoo_market_coffee_age_d<0": 0,
+    "yahoo_market_copper_avail>origin": 0,
+    "yahoo_market_copper_age_d<0": 0,
+    "yahoo_market_dxy_avail>origin": 0,
+    "yahoo_market_dxy_age_d<0": 0,
+    "yahoo_market_eem_avail>origin": 0,
+    "yahoo_market_eem_age_d<0": 0,
+    "yahoo_market_emb_avail>origin": 0,
+    "yahoo_market_emb_age_d<0": 0,
+    "yahoo_market_gold_avail>origin": 0,
+    "yahoo_market_gold_age_d<0": 0,
+    "yahoo_market_move_avail>origin": 0,
+    "yahoo_market_move_age_d<0": 0,
+    "yahoo_market_soybean_avail>origin": 0,
+    "yahoo_market_soybean_age_d<0": 0,
+    "yahoo_market_spx_avail>origin": 0,
+    "yahoo_market_spx_age_d<0": 0,
+    "duplicated_currency_date": 0
+  }
+}

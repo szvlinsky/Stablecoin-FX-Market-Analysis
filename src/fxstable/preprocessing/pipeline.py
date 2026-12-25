@@ -11,11 +11,13 @@ from typing import Any
 import pandas as pd
 
 from fxstable.config import Settings
+from fxstable.preprocessing import hypothesis_tables
+from fxstable.preprocessing.candles import utc_daily
 from fxstable.preprocessing.panel import age_limit, build_currency_panel
 from fxstable.preprocessing.rawview import has_dataset, read_latest
 from fxstable.preprocessing.schemas import conform
-from fxstable.preprocessing.selection import choose_series, evaluate_candidates
-from fxstable.preprocessing.series_stats import compute_series_stats
+from fxstable.preprocessing.selection import choose_series, evaluate_candidates, picks_for
+from fxstable.preprocessing.series_stats import compute_series_stats, daily_premiums, in_window
 from fxstable.preprocessing.standardize import (
     standardize_crypto,
     standardize_fx,
@@ -23,13 +25,44 @@ from fxstable.preprocessing.standardize import (
 )
 from fxstable.preprocessing.validate import (
     PreprocessingError,
+    check_order,
     check_unique,
     check_utc,
     panel_violations,
     raise_on,
 )
 
-REFERENCE_DATASETS = ("yahoo_market", "fred", "defillama_stablecoins", "bluelytics", "fear_greed")
+# Kolejność chwil w wierszu: wartość nie może być dostępna, zanim powstała
+MOMENTS: dict[str, list[str]] = {
+    "crypto_daily": ["open_time_utc", "available_at_utc"],
+    "fx_daily": ["snapshot_utc", "available_at_utc"],
+    "crypto_hourly": ["open_time_utc", "available_at_utc"],
+    "fx_hourly": ["open_time_utc", "available_at_utc"],
+    "official_fixings": ["quoted_from_utc", "quoted_to_utc", "available_at_utc"],
+    "p2p_prices": ["time_utc", "available_at_utc"],
+}
+
+REFERENCE_DATASETS = (
+    "yahoo_market",
+    "fred",
+    "defillama_stablecoins",
+    "bluelytics",
+    "fear_greed",
+    "bis_policy_rates",
+    "argentina_rates",
+)
+
+
+TABLE_KEYS: dict[str, list[str]] = {
+    "crypto_daily": ["venue", "symbol", "open_time_utc"],
+    "fx_daily": ["pair", "date"],
+    "reference_daily": ["name", "date"],
+    "crypto_hourly": ["venue", "symbol", "open_time_utc"],
+    "fx_hourly": ["pair", "open_time_utc"],
+    "official_fixings": ["source", "currency", "date"],
+    "monthly_rates": ["currency", "month"],
+    "p2p_prices": ["platform", "fiat", "time_utc"],
+}
 
 
 @dataclass(frozen=True)
@@ -57,13 +90,13 @@ def _json_default(value: Any) -> Any:
 
 def _write_report(report: dict[str, Any], paths: Paths, stage: str, settings: Settings) -> None:
     head = {
-        "config_fingerprint": settings.preprocess.fingerprint(),
+        "config_fingerprint": settings.silver_fingerprint(),
         "sample": [settings.sample.start, settings.sample.end],
         "raw_asof": paths.asof,
     }
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
     text = json.dumps({**head, **report}, indent=2, ensure_ascii=False, default=_json_default)
-    (paths.reports_dir / f"{stage}.json").write_text(text, encoding="utf-8")
+    (paths.reports_dir / f"{stage}.json").write_text(text, encoding="utf-8", newline="\n")
 
 
 def _until(frame: pd.DataFrame, column: str, last_day: date) -> pd.DataFrame:
@@ -78,14 +111,17 @@ def _until(frame: pd.DataFrame, column: str, last_day: date) -> pd.DataFrame:
 
 
 def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
-    """Statystyki serii (tylko okno próby), ocena kandydatów i wybór giełdy głównej i dodatkowej."""
-    cfg, sample = settings.preprocess, settings.sample
-    candles = read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof)
+    """Statystyki serii (tylko okres treningowy), ocena i wybór giełdy głównej i dodatkowej."""
+    cfg = settings.preprocess
+    candles = utc_daily(read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof))
     if candles.empty:
         raise PreprocessingError("brak zbioru ccxt_ohlcv w raw: najpierw fxstable ingest")
     markets = read_latest(paths.raw_dir, "ccxt_markets", paths.asof)
-    stats = compute_series_stats(candles, markets, sample.start, sample.end)
-    candidates = evaluate_candidates(stats, cfg.selection)
+    candles = in_window(candles, settings.sample.start, settings.selection_end)
+    stats = compute_series_stats(candles, markets, cfg.flags.max_gap_days)
+    fx = read_latest(paths.raw_dir, "yahoo_fx", paths.asof)
+    premiums = daily_premiums(candles, standardize_fx(fx, cfg.flags)) if not fx.empty else {}
+    candidates = evaluate_candidates(stats, cfg.selection, premiums)
     chosen = choose_series(candidates, cfg.currencies, cfg.selection)
 
     _write_table(conform(stats, "series_stats"), paths.table("series_stats"))
@@ -113,34 +149,47 @@ def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
 
 
 def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
-    """Czyszczenie i flagi: crypto_daily, fx_daily, reference_daily (bez poprawek wartości)."""
+    """Czyszczenie i flagi tabel silver (bez poprawek wartości); nic nie sięga za koniec próby."""
     cfg, last = settings.preprocess, settings.sample.end
-    candles = _until(read_latest(paths.raw_dir, "ccxt_ohlcv", paths.asof), "open_time_utc", last)
-    fx_raw = _until(read_latest(paths.raw_dir, "yahoo_fx", paths.asof), "date", last)
+
+    def raw(name: str, column: str) -> pd.DataFrame:
+        return _until(read_latest(paths.raw_dir, name, paths.asof), column, last)
+
+    all_candles = raw("ccxt_ohlcv", "open_time_utc")
+    candles, fx_raw = utc_daily(all_candles), raw("yahoo_fx", "date")
     if candles.empty or fx_raw.empty:
         raise PreprocessingError("brak ccxt_ohlcv lub yahoo_fx w raw (do końca próby)")
     markets = read_latest(paths.raw_dir, "ccxt_markets", paths.asof)
     names = [n for n in REFERENCE_DATASETS if has_dataset(paths.raw_dir, n)]
-    frames = {n: _until(read_latest(paths.raw_dir, n, paths.asof), "date", last) for n in names}
+    frames = {name: raw(name, "date") for name in names}
 
     crypto = standardize_crypto(
         candles, markets, cfg.flags, last_day=last, stale_days=cfg.max_age_days["ccxt"]
     )
     fx = standardize_fx(fx_raw, cfg.flags)
     reference = standardize_reference(frames, cfg.flags)
+    openness = read_latest(paths.raw_dir, "kaopen", paths.asof)
+    tables = {
+        "crypto_daily": crypto,
+        "fx_daily": fx,
+        "reference_daily": reference,
+        "crypto_hourly": hypothesis_tables.crypto_hourly(all_candles),
+        "fx_hourly": hypothesis_tables.fx_hourly(raw("yahoo_fx_hourly", "open_time_utc")),
+        "official_fixings": hypothesis_tables.official_fixings(raw("official_fixings", "date")),
+        "monthly_rates": hypothesis_tables.monthly_rates(raw("imf_cper", "month"), openness),
+        "p2p_prices": hypothesis_tables.p2p_prices(raw("p2p_prices", "time_utc")),
+    }
 
-    violations = (
-        check_unique(crypto, ["venue", "symbol", "open_time_utc"], "crypto_daily")
-        + check_unique(fx, ["pair", "date"], "fx_daily")
-        + check_unique(reference, ["name", "date"], "reference_daily")
-        + check_utc(crypto, ["open_time_utc", "available_at_utc"], "crypto_daily")
-        + check_utc(fx, ["snapshot_utc", "available_at_utc"], "fx_daily")
-    )
+    violations: list[str] = []
+    for name, table in tables.items():
+        violations += check_unique(table, TABLE_KEYS[name], name)
+        if not table.empty:
+            stamps = [str(column) for column in table if str(column).endswith("_utc")]
+            violations += check_utc(table, stamps, name)
+            violations += check_order(table, MOMENTS.get(name, []), name)
     raise_on(violations)
-
-    _write_table(crypto, paths.table("crypto_daily"))
-    _write_table(fx, paths.table("fx_daily"))
-    _write_table(reference, paths.table("reference_daily"))
+    for name, table in tables.items():
+        _write_table(table, paths.table(name))
 
     by_series = crypto.groupby(["venue", "symbol"]).agg(
         n=("close", "size"),
@@ -158,12 +207,15 @@ def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
             }
             for rec in by_series.reset_index().to_dict("records")
         },
-        "fx": fx.groupby("pair")[["jump", "stale_quote", "nonpositive"]].sum().to_dict("index"),
+        "fx": fx.groupby("pair")[["jump", "stale_quote", "nonpositive", "bad_tick"]]
+        .sum()
+        .to_dict("index"),
         "reference": (
             reference.groupby("name")[["jump", "nonpositive"]].sum().to_dict("index")
             if not reference.empty
             else {}
         ),
+        "rows": {name: len(table) for name, table in tables.items()},
         "violations": violations,
     }
     _write_report(report, paths, "standardize", settings)
@@ -177,30 +229,26 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
     fx = pd.read_parquet(paths.table("fx_daily"))
     reference = pd.read_parquet(paths.table("reference_daily"))
     selection = pd.read_parquet(paths.table("series_selection"))
+    candidates = pd.read_parquet(paths.table("series_candidates"))
 
     panels: list[pd.DataFrame] = []
     skipped: dict[str, str] = {}
     for currency in cfg.currencies:
-        chosen = selection[selection["currency"] == currency].set_index("role")
+        picks = picks_for(selection, candidates, currency, cfg.selection.stablecoin)
         pair = f"USD{currency}"
-        if "primary" not in chosen.index:
+        if picks is None:
             skipped[currency] = "brak serii krypto spełniającej reguły selekcji"
             continue
         if pair not in set(fx["pair"]):
             skipped[currency] = f"brak kursu {pair} w fx_daily"
             continue
-        secondary = None
-        if "secondary" in chosen.index:
-            secondary = (
-                str(chosen.loc["secondary", "venue"]),
-                str(chosen.loc["secondary", "symbol"]),
-            )
         panels.append(
             build_currency_panel(
                 currency=currency,
                 pair=pair,
-                primary=(str(chosen.loc["primary", "venue"]), str(chosen.loc["primary", "symbol"])),
-                secondary=secondary,
+                primary=picks.primary,
+                secondary=picks.secondary,
+                consensus=picks.consensus,
                 fx=fx,
                 crypto=crypto,
                 reference=reference,
@@ -238,12 +286,21 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
         .min()
         .astype(str)
         .to_dict(),
+        # wiersze próby, w których cenę podaje giełda dodatkowa (główna wycofała parę)
+        "rows_by_venue": {
+            c: g["cr_lc_venue"].value_counts().to_dict() for c, g in in_sample.groupby("currency")
+        },
         "missing_share_in_sample": in_sample[key_columns]
         .isna()
         .groupby(in_sample["currency"])
         .mean()
         .round(4)
         .to_dict("index"),
+        "consensus_venues_median": {
+            c: float(g["cr_cons_n"].median()) for c, g in in_sample.groupby("currency")
+        }
+        if "cr_cons_n" in in_sample
+        else {},
         "age_days": age_stats.to_dict(),
         "masked_by_max_age": masked,
         "invariants": violations,

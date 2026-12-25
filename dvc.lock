@@ -5,21 +5,49 @@ stages:
     deps:
     - path: src/fxstable/cli.py
       hash: md5
-      md5: 4992a646aa7eb8fbd572751c868346f6
-      size: 5452
+      md5: bf188f574c58bebe467cd032ebca0cdd
+      size: 6678
     - path: src/fxstable/config.py
       hash: md5
-      md5: 5547bce353962bd0dc076f3055df723b
-      size: 5435
+      md5: d795408ae10d6ca79315649dd0275441
+      size: 12301
     - path: src/fxstable/ingestion
       hash: md5
-      md5: fafac0064ff72c7fa851b4a17380f37c.dir
-      size: 122115
-      nfiles: 36
+      md5: 208eef522fdbc851b92122ada750648d.dir
+      size: 84516
+      nfiles: 24
     params:
       params.yaml:
+        argentina:
+          base_url: https://api.argentinadatos.com/v1
+          series:
+            deposit_30d:
+              path: finanzas/tasas/depositos30Dias
+              lag_days: 4
+            mep:
+              path: cotizaciones/dolares/bolsa
+              lag_days: 1
+            ccl:
+              path: cotizaciones/dolares/contadoconliqui
+              lag_days: 1
+        bis:
+          base_url: https://stats.bis.org/api/v2
+          dataflow: BIS/WS_CBPOL/1.0
+          areas:
+          - US
+          - TR
+          - BR
+          - AR
+          - MX
+          - CO
+          - PL
+          - KR
+          - ID
         bluelytics:
           url: https://api.bluelytics.com.ar/v2/evolution.json
+        bolivia:
+          base_url: 
+            https://raw.githubusercontent.com/mauforonda/dolares/HEAD/datos
         ccxt:
           stable_bases:
           - USDT
@@ -49,9 +77,20 @@ stages:
           venues:
             binance:
               page_limit: 1000
-            bitso: {}
+              hourly_pairs:
+              - USDT/TRY
+              - USDT/BRL
+              - USDT/ARS
+              - USDT/PLN
+              - USDT/ZAR
+            bitso:
+              hourly: true
+              page_limit: 1000
             btcturk: {}
-            whitebit: {}
+            whitebit:
+              hourly_pairs:
+              - USDT/UAH
+              - USDT/KZT
             okx: {}
             foxbit: {}
             luno:
@@ -60,9 +99,13 @@ stages:
                 secret: LUNO_API_SECRET
             bitfinex: {}
             kraken: {}
-            indodax: {}
+            indodax:
+              hourly_pairs:
+              - USDT/IDR
+              page_window: 600
             upbit: {}
-            bithumb: {}
+            bithumb:
+              hourly: true
             bybit: {}
             bitget: {}
           extra_pairs:
@@ -75,32 +118,60 @@ stages:
           - USDT
           - USDC
           - DAI
+          chains:
+          - Tron
+          - Ethereum
         fear_greed:
           url: https://api.alternative.me/fng/
+        fixings:
+          ecb_url: https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip
+          ecb_currencies:
+          - TRY
+          - BRL
+          - MXN
+          - PLN
+          - ZAR
+          - KRW
+          - IDR
+          ptax_url: 
+            https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)
+          nbp_url: https://api.nbp.pl/api/exchangerates/rates/a/usd
+          trm_url: https://www.datos.gov.co/resource/32sa-8pi3.json
         fred:
           base_url: https://api.stlouisfed.org/fred
           api_key_env: FRED_API_KEY
           series:
             VIXCLS:
-              lag_days: 2
-            DTWEXBGS:
-              lag_days: 8
+              release: daily
             DGS3MO:
-              lag_days: 2
+              release: daily
             DGS2:
-              lag_days: 2
+              release: daily
             DGS10:
-              lag_days: 2
+              release: daily
             DFF:
-              lag_days: 2
+              release: daily
+            DTWEXBGS:
+              release: monday
             DTWEXEMEGS:
-              lag_days: 8
+              release: monday
             DCOILBRENTEU:
-              lag_days: 9
+              release: wednesday
+        imf:
+          cper_url: 
+            https://api.imf.org/external/sdmx/2.1/data/IMF.STA,WPCPER/all
+          kaopen_url: https://web.pdx.edu/~ito/kaopen_2023.dta
         ingest:
           history_start: '2017-01-01'
           overlap_days: 3
           workers: 6
+        p2p:
+          fiats:
+          - ARS
+          yadio_url: https://api.yadio.io/hist/365
+          binance_url: 
+            https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search
+          criptoya_url: https://criptoya.com/api
         yahoo_fx:
           tickers:
             TRY: USDTRY=X
@@ -123,6 +194,18 @@ stages:
             CAD: USDCAD=X
             CHF: USDCHF=X
             JPY: USDJPY=X
+          hourly:
+          - TRY
+          - BRL
+          - ARS
+          - MXN
+          - COP
+          - PLN
+          - UAH
+          - ZAR
+          - KRW
+          - IDR
+          - KZT
         yahoo_market:
           series:
             DXY: DX-Y.NYB
@@ -131,68 +214,33 @@ stages:
             COPPER: HG=F
             SOYBEAN: ZS=F
             COFFEE: KC=F
+            SPX: ^GSPC
+            MOVE: ^MOVE
+            EEM: EEM
+            EMB: EMB
     outs:
     - path: data/raw
       hash: md5
-      md5: b9b85c4fba9ced652b003e695eab679a.dir
-      size: 8272348
-      nfiles: 516
-  preprocess:
-    cmd: uv run python -m fxstable.preprocessing.pipeline
-    deps:
-    - path: data/raw
-      hash: md5
-      md5: f448fe2e089e3865de2350fad7c1d265.dir
-      size: 7596774
-      nfiles: 391
-    - path: src/fxstable/config.py
-      hash: md5
-      md5: c056cd035962865b55069b3debeef584
-      size: 3926
-    - path: src/fxstable/preprocessing
-      hash: md5
-      md5: 00048ed277a1b87c32b81c4db7c02519.dir
-      size: 37698
-      nfiles: 8
-    params:
-      params.yaml:
-        ingest.history_start: '2017-01-01'
-        preprocess:
-          output_dir: data/processed
-          end_date:
-          enforce_available_at_utc: true
-          drop_non_positive: true
-          default_max_ffill_days: 0
-          max_ffill_days:
-            ccxt_ohlcv: 0
-            defillama: 1
-            yahoo_fx: 3
-            yahoo_market: 3
-            bluelytics: 3
-            fred: 5
-    outs:
-    - path: data/processed
-      hash: md5
-      md5: 6366c1b0fd1ebf5b64b6a3fea64a39db.dir
-      size: 4841595
-      nfiles: 4
+      md5: ee37e79152ca14f2765ea6d718778511.dir
+      size: 34731911
+      nfiles: 1062
   select:
     cmd: uv run fxstable preprocess select
     deps:
     - path: data/raw
       hash: md5
-      md5: b9b85c4fba9ced652b003e695eab679a.dir
-      size: 8272348
-      nfiles: 516
+      md5: ee37e79152ca14f2765ea6d718778511.dir
+      size: 34731911
+      nfiles: 1062
     - path: src/fxstable/catalog.py
       hash: md5
-      md5: d35211f8315738e41713278bcc38b4c6
-      size: 4926
+      md5: f5610618b868323df0776a2d01b9d1f0
+      size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
-      size: 111935
-      nfiles: 25
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
+      nfiles: 14
     params:
       params.yaml:
         preprocess.currencies:
@@ -208,51 +256,65 @@ stages:
         - KRW
         - IDR
         - KZT
+        preprocess.flags:
+          max_gap_days: 14
+          jump_log:
+            crypto: 0.15
+            fx: 0.05
+            market: 0.1
         preprocess.selection:
           stablecoin: USDT
           min_history_days: 180
           max_missing_share: 0.15
           max_zero_volume_share: 0.1
           min_median_volume: 20000
+          max_noise_ratio: 1.5
+          min_noise_days: 60
           require_utc_open: false
-          manual: {}
-        sample:
-          start: '2020-01-01'
-          end: '2026-11-30'
+          manual:
+            PLN:
+              primary:
+                venue: binance
+                symbol: USDT/PLN
+              secondary:
+                venue: bybit
+                symbol: USDT/PLN
+        sample.start: '2020-01-01'
+        split.initial_train_end: '2024-12-31'
     outs:
     - path: data/processed/series_candidates.parquet
       hash: md5
-      md5: 4a54efd5f83a1a1022b45adeb50d827e
-      size: 13626
+      md5: b9daa93903b75e132fb8a9923e55e991
+      size: 13722
     - path: data/processed/series_selection.parquet
       hash: md5
-      md5: 318f8f8fb1c73913b4a875aae23d7690
-      size: 5563
+      md5: dbf464ddb87155fc9e54719bdbce43a5
+      size: 5522
     - path: data/processed/series_stats.parquet
       hash: md5
-      md5: 6267cc2a659073a725c41ccfcfb0c7c3
-      size: 11311
+      md5: 9a3c553bd9e890f97297d7c88e30f764
+      size: 10714
     - path: reports/preprocessing/select.json
       hash: md5
-      md5: 7855bab5146317195738b00359fe0996
-      size: 6288
+      md5: 44f653c0dcacc9f6997cdd5c3185f4cd
+      size: 5754
   standardize:
     cmd: uv run fxstable preprocess standardize
     deps:
     - path: data/raw
       hash: md5
-      md5: b9b85c4fba9ced652b003e695eab679a.dir
-      size: 8272348
-      nfiles: 516
+      md5: ee37e79152ca14f2765ea6d718778511.dir
+      size: 34731911
+      nfiles: 1062
     - path: src/fxstable/catalog.py
       hash: md5
-      md5: d35211f8315738e41713278bcc38b4c6
-      size: 4926
+      md5: f5610618b868323df0776a2d01b9d1f0
+      size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
-      size: 111935
-      nfiles: 25
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
+      nfiles: 14
     params:
       params.yaml:
         preprocess.flags:
@@ -268,46 +330,77 @@ stages:
     outs:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ed2b1cb0b3729ff4786a3d0c210319f8
-      size: 3787339
+      md5: ec4d3fd4e44913f7b9464ba74e071918
+      size: 3645045
+    - path: data/processed/crypto_hourly.parquet
+      hash: md5
+      md5: 71db5fcd4767a3ea7de02bba19dec23c
+      size: 12073267
     - path: data/processed/fx_daily.parquet
       hash: md5
-      md5: 5c8e571ed8de87f45d997a6914640195
-      size: 2082164
+      md5: f934b42d0605581cf8de79beaadc7664
+      size: 2082947
+    - path: data/processed/fx_hourly.parquet
+      hash: md5
+      md5: 8b11ad604795815d42ade0ff0a4f6c4f
+      size: 3520989
+    - path: data/processed/monthly_rates.parquet
+      hash: md5
+      md5: c9b02793f7a5a9d8e25681bc42fce39e
+      size: 128547
+    - path: data/processed/official_fixings.parquet
+      hash: md5
+      md5: 6d940e7d7c01c8647a95bb817b1caf64
+      size: 666170
+    - path: data/processed/p2p_prices.parquet
+      hash: md5
+      md5: 8dc5f1c9f63a7c43774c8e05d0072adb
+      size: 827345
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 14bad6ea71f172d300935c90543040f2
-      size: 572128
+      md5: 7429a36248223b0b6f067dc3c33da504
+      size: 869631
     - path: reports/preprocessing/standardize.json
       hash: md5
-      md5: fcb8e7a7e16803bf582e027f38959169
-      size: 21583
+      md5: a82919fc52d616066b6bed140e42c6f8
+      size: 22497
   panel:
     cmd: uv run fxstable preprocess panel
     deps:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ed2b1cb0b3729ff4786a3d0c210319f8
-      size: 3787339
+      md5: ec4d3fd4e44913f7b9464ba74e071918
+      size: 3645045
     - path: data/processed/fx_daily.parquet
       hash: md5
-      md5: 5c8e571ed8de87f45d997a6914640195
-      size: 2082164
+      md5: f934b42d0605581cf8de79beaadc7664
+      size: 2082947
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 14bad6ea71f172d300935c90543040f2
-      size: 572128
+      md5: 7429a36248223b0b6f067dc3c33da504
+      size: 869631
+    - path: data/processed/series_candidates.parquet
+      hash: md5
+      md5: b9daa93903b75e132fb8a9923e55e991
+      size: 13722
     - path: data/processed/series_selection.parquet
       hash: md5
-      md5: 318f8f8fb1c73913b4a875aae23d7690
-      size: 5563
+      md5: dbf464ddb87155fc9e54719bdbce43a5
+      size: 5522
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: ac0f9c713c7ea8b224e724bd04fe9eeb.dir
-      size: 111935
-      nfiles: 25
+      md5: 0e00923afd03b034220f54d638e78810.dir
+      size: 63589
+      nfiles: 14
     params:
       params.yaml:
+        preprocess.audited_currencies:
+        - TRY
+        - BRL
+        - MXN
+        - PLN
+        - ARS
+        - KRW
         preprocess.aux:
           usd_leg:
             venue: bitfinex
@@ -318,6 +411,8 @@ stages:
           usdc_usdt:
             venue: binance
             symbol: USDC/USDT
+        preprocess.consensus:
+          min_venues: 2
         preprocess.crypto_extra_lag_days: 0
         preprocess.currencies:
         - TRY
@@ -339,15 +434,230 @@ stages:
           defillama: 7
           bluelytics: 14
           fear_greed: 3
+          bis: 14
+          argentina: 14
         sample:
           start: '2020-01-01'
           end: '2026-11-30'
     outs:
     - path: data/processed/panel_daily.parquet
       hash: md5
-      md5: 8f380ff1714d95c28fc813cb5f899830
-      size: 3156844
+      md5: 3ee3593c80f83af28351dbe1e1fbfaaf
+      size: 4101131
     - path: reports/preprocessing/panel.json
       hash: md5
-      md5: c9e173308a155abf298e2b9d6ab26aac
-      size: 7773
+      md5: 96894c104e009fa47f2ee8129224f849
+      size: 11489
+  features:
+    cmd: uv run fxstable features
+    deps:
+    - path: data/processed/panel_daily.parquet
+      hash: md5
+      md5: 3ee3593c80f83af28351dbe1e1fbfaaf
+      size: 4101131
+    - path: src/fxstable/features
+      hash: md5
+      md5: 791fa43c59de14dfe2877f53ba849f57.dir
+      size: 55238
+      nfiles: 9
+    params:
+      params.yaml:
+        features:
+          horizons:
+          - 1
+          - 5
+          - 21
+          vol_horizons:
+          - 5
+          - 21
+          scopes:
+            pooled:
+              currencies:
+              - TRY
+              - BRL
+              - MXN
+              - PLN
+            pooled_wide:
+              currencies:
+              - TRY
+              - BRL
+              - MXN
+              - PLN
+              - UAH
+              - KZT
+            ars:
+              currencies:
+              - ARS
+            extended:
+              currencies:
+              - ARS
+              - TRY
+              - BRL
+              - UAH
+              - MXN
+              - PLN
+              - KZT
+              - IDR
+              - COP
+              - KRW
+          target_series:
+            ARS: parallel
+          windows:
+            short: 5
+            medium: 21
+            long: 63
+          lags:
+          - 1
+          - 2
+          - 3
+          - 5
+          groups:
+            model_a:
+            - base
+            - fx_range
+            - calendar
+            - risk
+            - us_macro
+            - global_risk
+            - carry
+            - commodities
+            - parallel
+            model_b:
+            - model_a
+            - premium
+            - premium_cons
+            - supply
+            - supply_chain
+            - peg
+            - crypto_range
+            - sentiment
+            - weekend
+            - cross_venue
+            small_a:
+            - base
+            - risk
+            - carry
+            small_b:
+            - small_a
+            - premium
+            model_b_ext:
+            - model_b
+            - commodities_ext
+        sample:
+          start: '2020-01-01'
+          end: '2026-11-30'
+    outs:
+    - path: data/features/dataset.parquet
+      hash: md5
+      md5: 1779645eeb91631e0dda46728c45f69b
+      size: 6434530
+    - path: data/features/dictionary.csv
+      hash: md5
+      md5: d4ab801b75ce36378d4819940045e3ca
+      size: 14578
+    - path: reports/features/features.json
+      hash: md5
+      md5: 024f3e446deffc1f4dcc342e13a0aeae
+      size: 6853
+  hypotheses:
+    cmd: uv run fxstable hypotheses
+    deps:
+    - path: data/processed/crypto_daily.parquet
+      hash: md5
+      md5: ec4d3fd4e44913f7b9464ba74e071918
+      size: 3645045
+    - path: data/processed/crypto_hourly.parquet
+      hash: md5
+      md5: 71db5fcd4767a3ea7de02bba19dec23c
+      size: 12073267
+    - path: data/processed/fx_daily.parquet
+      hash: md5
+      md5: f934b42d0605581cf8de79beaadc7664
+      size: 2082947
+    - path: data/processed/monthly_rates.parquet
+      hash: md5
+      md5: c9b02793f7a5a9d8e25681bc42fce39e
+      size: 128547
+    - path: data/processed/official_fixings.parquet
+      hash: md5
+      md5: 6d940e7d7c01c8647a95bb817b1caf64
+      size: 666170
+    - path: data/processed/p2p_prices.parquet
+      hash: md5
+      md5: 8dc5f1c9f63a7c43774c8e05d0072adb
+      size: 827345
+    - path: data/processed/reference_daily.parquet
+      hash: md5
+      md5: 7429a36248223b0b6f067dc3c33da504
+      size: 869631
+    - path: data/processed/series_selection.parquet
+      hash: md5
+      md5: dbf464ddb87155fc9e54719bdbce43a5
+      size: 5522
+    - path: src/fxstable/features
+      hash: md5
+      md5: 791fa43c59de14dfe2877f53ba849f57.dir
+      size: 55238
+      nfiles: 9
+    params:
+      params.yaml:
+        hypotheses:
+          clock:
+            currencies:
+            - TRY
+            - BRL
+            - MXN
+            - PLN
+            - COP
+            - ZAR
+            - KRW
+            - IDR
+            window: 21
+            max_change_pct: 5
+          monthly:
+            horizons:
+            - 3
+            - 6
+            - 12
+            premium_threshold_pct: 5
+            closed_below: 0.5
+            event_months: 6
+            event_size_pct: 10
+          overnight:
+            currency: ARS
+            start: '2023-05-02'
+            close_hour_utc: 20
+            origin_hour_utc: 13
+            calendar: mep
+            rates:
+              mep: argentina_mep
+              ccl: argentina_ccl
+              blue: bluelytics_blue
+              official: bluelytics_oficial
+          official:
+            currency: BOB
+            source: bolivia
+            platform: binance_p2p
+            start: '2026-07-01'
+            origin_hour_utc: 12
+    outs:
+    - path: data/features/hypotheses/clock.parquet
+      hash: md5
+      md5: 745ff07c06cce657e80e70991b596472
+      size: 1807845
+    - path: data/features/hypotheses/monthly.parquet
+      hash: md5
+      md5: 631c4f78b286953bfb8366f7104bb6e3
+      size: 510052
+    - path: data/features/hypotheses/official.parquet
+      hash: md5
+      md5: 357db77055cdc88b9a25950b082c864f
+      size: 10094
+    - path: data/features/hypotheses/overnight.parquet
+      hash: md5
+      md5: b8e9cce091e8bd135f5a508ff9a66f7c
+      size: 233521
+    - path: reports/features/hypotheses.json
+      hash: md5
+      md5: 9faf6d3811aa5388f28949ea78a438bf
+      size: 1251
