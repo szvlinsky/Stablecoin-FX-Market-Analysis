@@ -14,7 +14,15 @@ from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult
 def test_cli_lists_commands() -> None:
     result = CliRunner().invoke(app, ["--help"])
     assert result.exit_code == 0
-    for command in ("ingest", "catalog", "preprocess", "features", "hypotheses", "audit"):
+    for command in (
+        "ingest",
+        "catalog",
+        "preprocess",
+        "features",
+        "hypotheses",
+        "evaluate",
+        "audit",
+    ):
         assert command in result.output
 
 

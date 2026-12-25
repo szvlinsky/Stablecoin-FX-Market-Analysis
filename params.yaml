@@ -147,10 +147,10 @@ sample:
 split:
   initial_train_end: "2024-12-31"
   oos_start: "2026-07-01"
-  # Dane po sample.end (są już w raw) to zbiór prospektywny, używany raz, dopiero po zablokowaniu
-  # protokołu (tag git + params + dvc.lock). Silver i gold ich nie zawierają. Panel dzienny nie był
-  # na nich liczony; grudzień 2026 widzieliśmy w podsumowaniach testów Argentyny i Boliwii, więc
-  # dla tabel overnight i official niewidziane są dopiero dane od 2027-01-01.
+  # Dane po sample.end nie wchodzą do silver ani gold. Służą jednemu testowi końcowemu, po
+  # zablokowaniu protokołu (tag git + params + dvc.lock). Grudzień 2026 był już oglądany (22 grudnia
+  # model bez stablecoinów w panelu dziennym, 25 grudnia testy overnight i official), więc
+  # niewidziane są dopiero dane od 2027-01-01.
   prospective_start: "2026-12-01"
 
 # Kryteria wejścia walut do zakresów potwierdzających (apply_to); liczone tylko na okresie
@@ -271,3 +271,72 @@ hypotheses:
     platform: binance_p2p
     start: "2026-07-01"
     origin_hour_utc: 12 # 8:00 w La Paz
+
+# ======================================================================================
+# Ocena prognoz (fxstable evaluate): te same modele A i B, które opisuje praca. Każdy eksperyment
+# korzysta z jednej tabeli gold; jednostką czasu jest dzień, a w barometer i monthly miesiąc.
+# ======================================================================================
+evaluation:
+  optuna: true # false: parametry z fixed_params zamiast strojenia (też: evaluate --no-optuna)
+  workers: 8 # liczba procesów; nie zmienia wyniku
+  # Środki zakresów przeszukiwania z modeling/models.py, wybrane bez patrzenia na wyniki.
+  # Przed testem końcowym można tu wpisać parametry zamrożone razem z protokołem.
+  fixed_params:
+    Ridge: {alpha: 1000}
+    XGBoost:
+      n_estimators: 165
+      max_depth: 3
+      learning_rate: 0.045
+      min_child_weight: 10
+      reg_lambda: 3
+      colsample_bytree: 0.7
+  experiments:
+    daily: # H1: panel dzienny, zakres pooled; OLS na zestawach small_a i small_b
+      horizons: [1, 5, 21]
+      test_start: "2025-01-01"
+      min_train: 800
+      ols_refit_every: 21
+      nested_against: model_a
+      tuning:
+        block_months: 12
+        validation_start: "2023-01-01"
+        validation_window: 365
+        trials: 15
+        tune_every: 126
+        refit_every: 42
+    barometer: # H2, wynik główny: regresja z dwiema cechami (zmiana kursu z 3 miesięcy i premia)
+      horizons: [3, 6, 12]
+      test_start: "2021-01-01"
+      min_train: 300
+      nested_against: random_walk
+    monthly: # H2, czy bogatsze modele są lepsze od prostego
+      horizons: [3, 6]
+      test_start: "2021-01-01"
+      min_train: 140
+      ols_refit_every: 3
+      nested_against: random_walk
+      tuning:
+        block_months: 12
+        validation_start: "2019-11-01"
+        validation_window: 36
+        trials: 20
+        tune_every: 6
+        refit_every: 3
+    overnight: # H3: kursy MEP i CCL
+      horizons: [1]
+      test_start: "2025-01-01"
+      min_train: 120
+      ols_refit_every: 21
+      nested_against: model_a
+      tuning:
+        block_months: 6
+        validation_start: "2024-01-02"
+        validation_window: 365
+        trials: 30
+        tune_every: 21
+        refit_every: 21
+    official: # H4: Boliwia; test zaczyna się, gdy jest min_train obserwacji
+      horizons: [1]
+      test_start: "2026-07-01"
+      min_train: 40
+      nested_against: model_a

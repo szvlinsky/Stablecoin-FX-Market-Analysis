@@ -14,7 +14,8 @@ flowchart LR
     raw -->|select, standardize| silver[("silver<br/>data/processed")]
     silver -->|panel| silver
     silver -->|features, hypotheses| gold[("gold<br/>data/features")]
-    gold --> modeling["modeling<br/>jedna ścieżka oceny"]
+    gold -->|evaluate| results[("wyniki<br/>data/evaluation")]
+    results -.->|--track| mlflow["MLflow<br/>(lokalnie, opcjonalnie)"]
 ```
 
 | Warstwa | Etapy DVC | Co zawiera | Czego nie robi |
@@ -22,6 +23,7 @@ flowchart LR
 | **raw** | `ingest` | Odpowiedzi źródeł. Tylko dopisywane: korekta w źródle to nowa wersja rekordu z czasem pobrania. | Nie nadpisuje i nie usuwa. |
 | **silver** | `select`, `standardize`, `panel` | Czas UTC, najnowsza wersja rekordu, flagi jakości, wybór giełd, panel dzienny *as-of* i osobne tabele do testów hipotez. | Nie poprawia wartości, tylko je oznacza. |
 | **gold** | `features`, `hypotheses` | Cechy i cele panelu dziennego oraz jedna tabela na każdy test. | Nie skaluje i nie dzieli danych na próby. |
+| **wyniki** | `evaluate` | Prognozy poza próbą, miary i parametry modeli A i B w każdym teście. | Nie zmienia danych ani cech. |
 
 ## Uruchomienie
 
@@ -30,13 +32,64 @@ uv sync --locked                    # środowisko dokładnie z uv.lock
 cp .env.example .env                # klucze FRED i Luno; bez klucza to jedno źródło zgłosi błąd
 uv run fxstable ingest              # raw
 uv run dvc commit -f ingest         # zapisz stan raw w dvc.lock
-uv run dvc repro                    # silver i gold
+uv run dvc repro                    # silver, gold i wyniki
 uv run fxstable audit data          # kontrole na prawdziwych danych
 ```
 
 Etap `ingest` jest w `dvc.yaml` zamrożony: `dvc repro` niczego nie pobiera, więc wynik zależy tylko od zapisanego
 stanu `data/raw`. Pobranie wybranych źródeł to `uv run fxstable ingest bis fred`, a pełnej historii `--full`.
 Nieudane pobranie kończy komendę kodem 1 i ma status `error` w manifeście `data/raw/_runs`.
+
+## Ocena prognoz
+
+```bash
+uv run fxstable evaluate                          # wszystkie testy, ustawienia z params.yaml
+uv run fxstable evaluate barometer official       # wybrane testy
+uv run fxstable evaluate overnight --no-optuna    # stałe parametry zamiast strojenia
+uv run fxstable evaluate overnight --since 2027-01-01          # miary tylko z nowszych prognoz
+uv run --group tracking fxstable evaluate --track              # zapis w lokalnym MLflow
+uv run --group tracking mlflow ui --backend-store-uri sqlite:///mlflow.db
+```
+
+| Test | Hipoteza | Modele |
+|---|---|---|
+| `daily` | H1 | OLS, Ridge, XGBoost |
+| `barometer` | H2, wynik główny | OLS z dwiema cechami |
+| `monthly` | H2, szerszy zestaw cech | OLS, Ridge, XGBoost |
+| `overnight` | H3 | OLS, Ridge, XGBoost |
+| `official` | H4 | OLS |
+
+Wywołanie bez opcji to etap DVC `evaluate`: zapisuje `data/evaluation` i `reports/evaluation/metrics.json`. Wariant
+(wybrane testy, inny przełącznik, `--since`, inny plik `--params`) nie nadpisuje tych plików. Wynik widać na ekranie
+i w MLflow, a pliki powstają po podaniu `--output-dir`.
+
+**Optuna** (`evaluation.optuna`) jest potrzebna do uczciwej oceny: parametry na każdy blok testowy wybiera na danych
+sprzed niego. Wyłączenie jej wstawia w te same bloki `evaluation.fixed_params`, więc różnica wyników pokazuje, ile daje
+samo strojenie. Tak samo wygląda praca z modelem końcowym: ocena ze strojeniem, zamrożenie parametrów w `fixed_params`,
+a potem jeden test na nowych danych z `optuna: false`. OLS nie ma parametrów, więc przełącznik go nie dotyczy.
+
+**MLflow** służy do porównywania prób, a DVC do odtworzenia wyniku. Każdy przebieg zapisuje parametry, miary, commit
+i skrót `dvc.lock`. Dziennik jest lokalny (`mlflow.db`, `mlruns/`, oba poza gitem), a wysyłanie statystyk użycia jest
+wyłączone. Biblioteka jest w osobnej grupie `tracking`, bo dodaje około 30 pakietów.
+
+## Architektura i wzorce
+
+| Podejście | Na czym polega tutaj | Gdzie |
+|---|---|---|
+| Architektura warstwowa (medallion) | raw → silver → gold; każda warstwa czyta tylko poprzednią | `ingestion`, `preprocessing`, `features` |
+| Dane tylko dopisywane, z wersjami | korekta źródła to nowa wersja rekordu, więc można odtworzyć stan z dowolnego dnia (`--asof`) | [storage.py](src/fxstable/ingestion/storage.py), [rawview.py](src/fxstable/preprocessing/rawview.py) |
+| Poprawność w czasie (point-in-time) | każda wartość ma `available_at_utc`, a złączenia są typu *as-of* | [panel.py](src/fxstable/preprocessing/panel.py) |
+| Potok jako graf (DAG) | etapy z jawnymi wejściami, parametrami i wyjściami; liczone jest tylko to, co się zmieniło | [dvc.yaml](dvc.yaml) |
+| Konfiguracja jako kod | jeden plik, ścisła walidacja, brak ustawień ukrytych w kodzie | [params.yaml](params.yaml), [config.py](src/fxstable/config.py) |
+| Adapter i plan | każde źródło zwraca listę zadań `Job`, a wspólny wykonawca je pobiera, ponawia i zapisuje | [sources](src/fxstable/ingestion/sources), [runner.py](src/fxstable/ingestion/runner.py) |
+| Wstrzykiwanie zależności | funkcje pobierające dostają klienta HTTP, więc testy nie potrzebują sieci | [sources](src/fxstable/ingestion/sources) |
+| Rejestr | grupa cech to funkcja z dekoratorem `@feature_group`; konfiguracja wybiera ją po nazwie | [registry.py](src/fxstable/features/registry.py) |
+| Kontrakty danych | tabela silver, która nie spełnia schematu, zatrzymuje potok | [schemas.py](src/fxstable/preprocessing/schemas.py) |
+| Strategia | te same bloki testowe z Optuną albo ze stałymi parametrami; modele wymienne przez `SPACES` | [tuning.py](src/fxstable/modeling/tuning.py), [models.py](src/fxstable/modeling/models.py) |
+| Funkcyjny rdzeń, zapis na brzegu | obliczenia to czyste funkcje na ramkach danych, a pliki obsługują komendy | [experiments.py](src/fxstable/modeling/experiments.py), [evaluation.py](src/fxstable/modeling/evaluation.py) |
+
+**Strategia badawcza:** modele zagnieżdżone (B to A i cechy stablecoinów), błądzenie losowe jako punkt odniesienia,
+rozszerzane okno uczenia, strojenie zagnieżdżone, korekta Holma na liczbę porównań i osobny zbiór danych na test końcowy.
 
 ## Zasady, których pilnuje kod
 
@@ -48,7 +101,7 @@ Nieudane pobranie kończy komendę kodem 1 i ma status `error` w manifeście `da
 | Model B to model A i wyłącznie cechy stablecoinów. | [groups.py](src/fxstable/features/groups.py), [hypotheses.py](src/fxstable/features/hypotheses.py) | Testy w [tests/features](tests/features). |
 | Wybór giełd i walut nie zna okresu testowego (statystyki kończą się na `split.initial_train_end`). | [selection.py](src/fxstable/preprocessing/selection.py), [scope.py](src/fxstable/modeling/scope.py) | Testy i kryteria walut w `audit data`. |
 | Model w chwili t uczy się tylko na wynikach znanych do t. Strojenie używa tej samej ścieżki co ocena. | [evaluation.py](src/fxstable/modeling/evaluation.py), [tuning.py](src/fxstable/modeling/tuning.py) | Testy w [tests/modeling](tests/modeling). |
-| Silver i gold kończą się na `sample.end`. Późniejsze dane czekają na jeden test końcowy. | [pipeline.py](src/fxstable/preprocessing/pipeline.py) | `audit data`. |
+| Silver i gold kończą się na `sample.end`. Późniejsze dane czekają na jeden test końcowy (patrz „Podział czasu”). | [pipeline.py](src/fxstable/preprocessing/pipeline.py) | `audit data`. |
 
 Wszystkie ustawienia są w [params.yaml](params.yaml). Sprawdza je `fxstable.config.Settings` (nieznany klucz to błąd),
 a DVC śledzi, od których zależy dany etap.
@@ -116,7 +169,9 @@ W panelu dziennym te same kolumny daje `load_featureset(...).task_frame(horizon)
 
 Podział jest w `params.yaml` (`split`): trening początkowy do 2024-12-31, test od 2025-01-01, okres poza próbą od
 2026-07-01. Dane po `sample.end` (2026-11-30) są pobrane, ale nie wchodzą do żadnej tabeli. Służą jednemu testowi
-końcowemu, po zablokowaniu protokołu (tag git, `params.yaml` i `dvc.lock`).
+końcowemu, po zablokowaniu protokołu (tag git, `params.yaml` i `dvc.lock`). Grudzień 2026 r. był już oglądany: 22 grudnia
+oceniono na nim model bez stablecoinów w panelu dziennym, a 25 grudnia testy `overnight` i `official`. Niewidziane są więc
+dopiero dane od 2027-01-01.
 
 Zakres potwierdzający (`features.scopes.pooled`: TRY, BRL, MXN, PLN) musi spełniać kryteria `currency_rules` liczone
 wyłącznie na okresie treningowym, a waluty muszą mieć potwierdzoną porę notowań (`preprocess.audited_currencies`).
@@ -130,7 +185,7 @@ Pozostałe waluty służą sprawdzeniu odporności wyników.
   odporność na obcięcie danych i kursy Yahoo porównane z fixingami banków centralnych. Błąd kończy komendę kodem 1.
 - **`fxstable audit fx-timing`**: o której godzinie powstaje dzienny kurs Yahoo, jakie okno obejmują `high` i `low`
   oraz czy kursy oficjalne pasują do rynku w przyjętych godzinach kwotowania.
-- **Metryki etapów** ([reports/preprocessing](reports/preprocessing), [reports/features](reports/features)) są w git, więc
+- **Metryki etapów** ([reports/preprocessing](reports/preprocessing), [reports/features](reports/features), [reports/evaluation](reports/evaluation)) są w git, więc
   `dvc metrics diff` i przegląd zmian pokazują wpływ zmiany kodu lub danych.
 
 ```bash
@@ -158,7 +213,7 @@ src/fxstable/
   ingestion/        raw: źródła, ponawianie, wersje rekordów, manifest uruchomienia
   preprocessing/    silver: standaryzacja, wybór giełd, panel as-of, kontrakty
   features/         gold: rejestr cech, cele, tabele hipotez
-  modeling/         dostęp do gold, modele, strojenie, ocena prognoz
+  modeling/         dostęp do gold, modele, strojenie, ocena prognoz, eksperymenty, MLflow
   audit/            kontrole na prawdziwych danych
   viz/              wspólny motyw wykresów i tabel dla notatników
 tests/              testy w układzie zgodnym z src

@@ -71,27 +71,35 @@ def tuned_forecast(
     refit_every: int = 3,
     min_train: int = 200,
     seed: int = 0,
+    fixed: Mapping[str, Any] | None = None,
 ) -> tuple[pd.Series, pd.DataFrame]:
     """Prognozy z parametrami wybieranymi od nowa przed każdym blokiem testowym [początek, koniec).
 
     Okno walidacji to ostatnie `validation_window` jednostek czasu przed blokiem, ale nie wcześniej
     niż `validation_start`. Zwraca prognozy oraz tabelę wybranych parametrów (jeden wiersz na blok).
+
+    `fixed` wyłącza Optunę: każdy blok dostaje te same, podane parametry. Bloki i terminy ponownej
+    estymacji się nie zmieniają, więc różnica wyników pochodzi wyłącznie ze strojenia.
     """
     out = pd.Series(np.nan, index=panel.index, dtype=float)
     history = []
     for begin, end in blocks:
-        study = tune(
-            panel,
-            columns,
-            make_model,
-            start=max(validation_start, begin - validation_window),
-            stop=begin,
-            trials=trials,
-            refit_every=tune_every,
-            min_train=min_train,
-            seed=seed,
-        )
-        chosen = optuna.trial.FixedTrial(study.best_params)
+        if fixed is None:
+            study = tune(
+                panel,
+                columns,
+                make_model,
+                start=max(validation_start, begin - validation_window),
+                stop=begin,
+                trials=trials,
+                refit_every=tune_every,
+                min_train=min_train,
+                seed=seed,
+            )
+            params, loss = study.best_params, study.best_value
+        else:
+            params, loss = dict(fixed), float("nan")
+        chosen = optuna.trial.FixedTrial(params)
         seen = panel[panel["origin"] < end]
         forecast = recursive_forecast(
             seen,
@@ -104,7 +112,7 @@ def tuned_forecast(
         )
         block = seen["origin"] >= begin
         out[seen.index[block]] = forecast[block]
-        history.append({"begin": begin, "validation_loss": study.best_value, **study.best_params})
+        history.append({"begin": begin, "validation_loss": loss, **params})
     return out, pd.DataFrame(history)
 
 

@@ -23,6 +23,7 @@ from fxstable.features.cli import features_command, hypotheses_command
 from fxstable.ingestion.plans import SOURCE_NAMES, collect_plans
 from fxstable.ingestion.runner import JobResult, new_run_id, run_jobs, write_manifest
 from fxstable.ingestion.storage import RawStore
+from fxstable.modeling.cli import evaluate_command
 from fxstable.preprocessing.cli import app as preprocess_app
 
 app = typer.Typer(no_args_is_help=True)
@@ -30,6 +31,7 @@ app.add_typer(preprocess_app, name="preprocess")
 app.add_typer(audit_app, name="audit")
 app.command("features")(features_command)
 app.command("hypotheses")(hypotheses_command)
+app.command("evaluate")(evaluate_command)
 
 
 @app.callback()
