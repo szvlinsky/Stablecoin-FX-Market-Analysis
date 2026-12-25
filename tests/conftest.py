@@ -116,6 +116,41 @@ BASE: dict[str, Any] = {
         },
         "clock": {"currencies": ["BRL"], "window": 21, "max_change_pct": 5},
     },
+    "evaluation": {
+        "fixed_params": {
+            "Ridge": {"alpha": 10},
+            "XGBoost": {
+                "n_estimators": 30,
+                "max_depth": 1,
+                "learning_rate": 0.1,
+                "min_child_weight": 1,
+                "reg_lambda": 1,
+                "colsample_bytree": 1.0,
+            },
+        },
+        "experiments": {
+            "barometer": {
+                "horizons": [3],
+                "test_start": "2022-01-01",
+                "min_train": 20,
+                "nested_against": "random_walk",
+            },
+            "official": {
+                "horizons": [1],
+                "test_start": "2024-01-20",
+                "min_train": 20,
+                "nested_against": "model_a",
+                "tuning": {
+                    "block_months": 1,
+                    "validation_start": "2024-01-10",
+                    "validation_window": 30,
+                    "trials": 2,
+                    "tune_every": 20,
+                    "refit_every": 20,
+                },
+            },
+        },
+    },
 }
 
 

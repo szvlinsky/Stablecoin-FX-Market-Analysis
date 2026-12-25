@@ -11,6 +11,7 @@ import yaml
 from pydantic import Field, model_validator
 
 from fxstable.features.settings import FeaturesConfig, HypothesesConfig
+from fxstable.modeling.settings import EvaluationConfig
 from fxstable.preprocessing.settings import PreprocessConfig
 from fxstable.strict import Strict
 
@@ -22,6 +23,8 @@ DEFAULT_PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 DEFAULT_REPORTS_DIR = PROJECT_ROOT / "reports" / "preprocessing"
 DEFAULT_FEATURES_DIR = PROJECT_ROOT / "data" / "features"
 DEFAULT_FEATURES_REPORTS_DIR = PROJECT_ROOT / "reports" / "features"
+DEFAULT_EVALUATION_DIR = PROJECT_ROOT / "data" / "evaluation"
+DEFAULT_EVALUATION_REPORTS_DIR = PROJECT_ROOT / "reports" / "evaluation"
 
 
 class Sample(Strict):
@@ -210,7 +213,7 @@ class P2pConfig(Strict):
 
 # Sekcje warstw przetwarzania nie wchodzą do skrótu konfiguracji ingestii.
 NON_INGEST_SECTIONS = {
-    "sample", "split", "currency_rules", "preprocess", "features", "hypotheses",
+    "sample", "split", "currency_rules", "preprocess", "features", "hypotheses", "evaluation",
 }  # fmt: skip
 
 
@@ -235,6 +238,7 @@ class Settings(Strict):
     preprocess: PreprocessConfig
     features: FeaturesConfig
     hypotheses: HypothesesConfig
+    evaluation: EvaluationConfig
 
     @model_validator(mode="after")
     def _preprocess_matches_ingestion(self) -> Self:
