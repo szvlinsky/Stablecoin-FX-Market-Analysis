@@ -1,0 +1,568 @@
+"""Sekcja 6 (H3): nocne i weekendowe ceny USDT a kursy MEP i CCL na następnej sesji."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed  # type: ignore[import-untyped]
+from sklearn.linear_model import LinearRegression  # type: ignore[import-untyped]
+
+from fxstable.features.hypotheses import (
+    TABLES,
+    overnight_panel,
+    session_days,
+    timing_profile,
+    usdt_prices,
+)
+from fxstable.features.ops import known_at
+from fxstable.modeling.evaluation import (
+    clustered_ols,
+    diebold_mariano,
+    r2_oos,
+    recursive_forecast,
+    score,
+)
+from fxstable.modeling.metrics import clark_west, holm
+from fxstable.report.explain import mean_abs_shap
+from fxstable.report.inputs import Inputs
+from fxstable.report.output import Output
+from fxstable.viz import charts, theme
+
+HOUR = pd.Timedelta(hours=1)
+SECTION = "6 Argentyna"
+RATES = ("MEP", "CCL")
+MODELS = ("OLS", "Ridge", "XGBoost")
+SERIES = {
+    "argentina_mep": "MEP",
+    "argentina_ccl": "CCL",
+    "bluelytics_blue": "blue",
+    "bluelytics_oficial": "oficjalny",
+}
+COLORS = {
+    "USDT": theme.ROLES["stablecoin"],
+    "blue": theme.ROLES["blue"],
+    "MEP": theme.ROLES["mep"],
+    "CCL": theme.ROLES["ccl"],
+}
+THREE = ["night", "gap", "lag"]  # nocny ruch USDT, luka na zamknięciu, ostatnia zmiana kursu
+RESTART = pd.Timestamp("2024-01-01").toordinal()  # początek prognoz regresji z trzema cechami
+AFTER_CLOSE = [1, 3, 6, 9, 12, 15, 17]  # godziny od 17:00 dnia poprzedzającego sesję
+PERIODS = {
+    "05.2023–12.12.2023": (None, "2023-12-12"),
+    "13.12.2023–11.04.2025": ("2023-12-13", "2025-04-11"),
+    "od 14.04.2025": ("2025-04-14", None),
+}
+EVENTS = {
+    "2025-04-14": "pierwsza sesja po zniesieniu większości ograniczeń (cepo)",
+    "2025-04-16": "trzecia sesja po zniesieniu ograniczeń",
+    "2025-04-21": "pierwsza sesja po Wielkanocy",
+    "2025-09-08": "poniedziałek po wyborach w prowincji Buenos Aires",
+    "2025-09-22": "zapowiedź wsparcia ze strony Departamentu Skarbu USA",
+    "2025-10-27": "poniedziałek po wyborach do Kongresu",
+}
+FEATURES = {
+    "night": "nocny ruch USDT",
+    "gap": "luka USDT względem MEP",
+    "lag": "ostatnia zmiana MEP",
+    "momentum_5": "zmiana MEP z 5 sesji",
+    "volatility_10": "zmienność MEP z 10 sesji",
+    "official_5": "zmiana kursu oficjalnego z 5 sesji",
+    "spread_ccl": "odchylenie CCL od MEP",
+    "spread_blue": "odchylenie blue od MEP",
+    "spread_official": "odchylenie oficjalnego od MEP",
+}
+OPEN_MARKETS = ("BRL", "MXN", "PLN", "ZAR", "KRW", "IDR", "TRY")
+
+
+class Market:
+    """Notowania z Argentyny: kursy dzienne, dni sesyjne i godzinowe ceny USDT."""
+
+    def __init__(self, data: Inputs) -> None:
+        cfg = data.settings.hypotheses.overnight
+        reference = data.silver["reference_daily"]
+        quotes = reference[reference["name"].isin(SERIES)]
+        quotes = quotes.pivot(index="date", columns="name", values="value").rename(columns=SERIES)
+        self.quotes = quotes[quotes.index >= pd.Timestamp(cfg.start)]
+        self.sessions = session_days(self.quotes["MEP"])
+        self.prices = usdt_prices(data.silver, "ARS", "crypto_hourly", "binance")
+        self.start = data.experiment("overnight").test_start.toordinal()
+        at_close = known_at(self.prices, self.sessions.tz_localize("UTC") + 20 * HOUR)
+        self.daily = self.quotes.reindex(self.sessions).assign(USDT=at_close.to_numpy())
+
+
+def three_feature_forecast(
+    quotes: pd.Series, prices: pd.Series, sessions: pd.DatetimeIndex, timing: Mapping[str, int]
+) -> pd.DataFrame:
+    """Prognozy OLS z trzema cechami od 2024 r.; `timing` zmienia godziny (prognozy, zamknięcia)."""
+    panel = overnight_panel(quotes, prices, sessions, **timing)
+    panel = panel.dropna(subset=["target", *THREE]).reset_index(drop=True)
+    panel["rw"], panel["month"] = 0.0, panel["date"].dt.to_period("M").astype(str)
+    panel["forecast"] = recursive_forecast(
+        panel, "target", THREE, LinearRegression, start=RESTART, min_train=100
+    )
+    return panel[panel["origin"] >= RESTART]
+
+
+def _many(market: Market, cases: list[tuple[str, dict[str, int]]]) -> list[pd.DataFrame]:
+    """Warianty godzin liczone równolegle; kolejność wyników = kolejność `cases`."""
+    done = Parallel(n_jobs=8)(
+        delayed(three_feature_forecast)(market.quotes[rate], market.prices, market.sessions, timing)
+        for rate, timing in cases
+    )
+    return list(done)
+
+
+def _test_r2(frame: pd.DataFrame, start: int) -> float:
+    used = frame[frame["origin"] >= start]
+    return r2_oos(used["target"], used["rw"], used["forecast"])
+
+
+def _prices_of_dollar(market: Market, out: Output) -> None:
+    daily = market.daily
+    premium = pd.DataFrame(
+        {
+            name: 100 * (daily[name] / daily["oficjalny"] - 1)
+            for name in ("CCL", "MEP", "blue", "USDT")
+        }
+    )
+    out.figure(
+        "6_1_kursy_rownolegle",
+        charts.lines(
+            premium,
+            title="Rynkowe ceny dolara w Argentynie",
+            subtitle="Odchylenie od kursu oficjalnego, dni sesyjne",
+            source="Binance, argentinadatos, Bluelytics; opracowanie własne.",
+            colors=COLORS,
+            unit="%",
+            zero=True,
+            events={"2023-12-13": "dewaluacja", "2025-04-14": "koniec cepo"},
+        ),
+    )
+    order = ["USDT", "CCL", "blue", "MEP"]
+    rows = []
+    for label, (first, last) in PERIODS.items():
+        part = premium.loc[slice(first, last), order]
+        rows.append({"Okres": label, "Sesje": len(part), **part.median().to_dict()})
+    medians = pd.DataFrame(rows)
+    out.table("6_1_odchylenia", medians, digits=1)
+
+    before = market.sessions[market.sessions < pd.Timestamp("2025-01-01")]
+    offsets = list(range(31))
+    profile = pd.DataFrame(
+        {
+            name: timing_profile(
+                market.quotes[name].reindex(before).dropna(), market.prices, offsets
+            )
+            for name in ("MEP", "CCL", "blue")
+        }
+    )
+    out.figure(
+        "6_2_godzina_notowania",
+        charts.curve(
+            profile,
+            title="O której godzinie zapisywane są kursy argentyńskie",
+            subtitle="Korelacja dziennej zmiany kursu z dobową zmianą USDT/ARS; dane do 2024 r.",
+            source="Binance, argentinadatos, Bluelytics; opracowanie własne.",
+            colors=COLORS,
+            xlabel="Godzina UTC końca doby (24 = północ po dniu notowania)",
+            reference=(20, "zamknięcie BYMA"),
+        ),
+    )
+    earliest, latest = medians.iloc[0], medians.iloc[2]
+    out.quote(
+        SECTION,
+        {
+            "odchylenie przed dewaluacją, najniższe (%)": (earliest[order].min(), 0),
+            "odchylenie przed dewaluacją, najwyższe (%)": (earliest[order].max(), 0),
+            **{f"mediana {name} po cepo (%)": (latest[name], 1) for name in ("USDT", "CCL", "MEP")},
+            **{f"godzina {name} (UTC)": (profile[name].idxmax(), 0) for name in profile},
+            "zgodność MEP": (profile["MEP"].max(), 2),
+            "zgodność CCL": (profile["CCL"].max(), 2),
+        },
+    )
+
+
+def _election_weekend(market: Market, out: Output) -> None:
+    """Wybory do Kongresu 26.10.2025: USDT notowany całą dobę, MEP dopiero w poniedziałek."""
+    hours = pd.date_range("2025-10-24 09:00", "2025-10-28 09:00", freq="h")
+    mep = market.quotes["MEP"].dropna()
+    closes = mep.set_axis(mep.index + 17 * HOUR)
+    moments = (hours + 3 * HOUR).tz_localize("UTC")
+    weekend = pd.DataFrame(
+        {
+            "MEP": closes.reindex(closes.index.union(hours)).ffill().reindex(hours).to_numpy(),
+            "USDT": known_at(market.prices, moments).to_numpy(),
+        },
+        index=hours,
+    )
+    out.figure(
+        "6_3_wybory",
+        charts.lines(
+            weekend,
+            title="Cena USDT i kurs MEP wokół wyborów z 26 października 2025 r.",
+            subtitle="Pesos za dolara, czas w Buenos Aires; MEP = ostatnie znane zamknięcie",
+            source="Binance, argentinadatos; opracowanie własne.",
+            colors=COLORS,
+            events={"2025-10-26 18:00": "koniec głosowania", "2025-10-27 10:30": "otwarcie giełdy"},
+        ),
+    )
+    friday, monday = (pd.Timestamp(day) for day in ("2025-10-24", "2025-10-27"))
+    usdt = weekend["USDT"]
+    fall = 100 * (1 - usdt[monday + 10 * HOUR] / usdt[friday + 17 * HOUR])
+    out.quote(
+        SECTION,
+        {
+            "wybory: spadek USDT (%)": (fall, 1),
+            "wybory: spadek MEP (%)": (100 * (1 - mep[monday] / mep[friday]), 1),
+        },
+    )
+
+
+def _forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]]]:
+    """Kurs -> (panel z prognozami `overnight`, cechy modelu B)."""
+    table, found = data.hypothesis("overnight"), {}
+    for rate in RATES:
+        panel = table[table["rate"] == rate.lower()].dropna(subset=["target", *THREE])
+        panel = panel.reset_index(drop=True).assign(rw=0.0)
+        panel["currency"] = data.settings.hypotheses.overnight.currency
+        panel["month"] = panel["date"].dt.to_period("M").astype(str)
+        columns = [c for c in TABLES["overnight"].columns("B") if panel[c].notna().any()]
+        found[rate] = (data.with_forecasts(panel, "overnight", 1, rate.lower()), columns)
+    return found
+
+
+def _main(panels: Mapping[str, tuple[pd.DataFrame, list[str]]], start: int) -> pd.DataFrame:
+    rows = []
+    for rate, (panel, _) in panels.items():
+        test = panel[panel["origin"] >= start]
+        y, rw, dates = test["target"], test["rw"], test["origin"]
+        for model in MODELS:
+            first, second = test[f"{model}_A"], test[f"{model}_B"]
+            full = score(test, "target", "rw", f"{model}_B", horizon=1, cluster="month")
+            low, high = (theme.number(full[name]) for name in ("ci_low", "ci_high"))
+            rows.append(
+                {
+                    "Kurs": rate,
+                    "Model": model,
+                    "R² A": r2_oos(y, rw, first),
+                    "R² B": full["r2_oos"],
+                    "90% przedział B": f"{low} do {high}",
+                    "p DM (B a błądzenie losowe)": full["p"],
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, 1)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, 0)[1],
+                    "Trafny kierunek B (%)": 100 * np.mean(np.sign(second) == np.sign(y)),
+                    "Sesje": len(test),
+                }
+            )
+    table = pd.DataFrame(rows)
+    place = list(table.columns).index("p CW (B a A)") + 1
+    table.insert(place, "p CW po korekcie Holma", holm(table["p CW (B a A)"]))
+    return table
+
+
+def _main_results(data: Inputs, market: Market, out: Output) -> None:
+    panels = _forecasts(data)
+    main = _main(panels, market.start)
+    three = {str(c): 3 for c in main if str(c).startswith("p ")}
+    out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
+    out.figure(
+        "6_4_modele",
+        charts.dumbbell(
+            main.set_index(main["Kurs"] + ", " + main["Model"]),
+            "R² A",
+            "R² B",
+            title="Prognozy przed otwarciem giełdy z ceną USDT i bez niej",
+            subtitle="R² poza próbą względem błądzenia losowego",
+            source="opracowanie własne.",
+            names=("model A: tylko rynek lokalny", "model B: także USDT"),
+            roles=("model_a", "model_b"),
+        ),
+    )
+    panel, columns = panels["MEP"]
+    blocks = data.chosen("overnight", 1, "mep", "XGBoost", "B")
+    importance = mean_abs_shap(panel, columns, blocks).rename(index=FEATURES)
+    out.figure(
+        "6_7_shap",
+        charts.bars(
+            importance.sort_values(ascending=False),
+            title="Znaczenie cech modelu XGBoost",
+            subtitle="Średnia |SHAP| w okresie testowym, punkty procentowe; MEP, model B",
+            source="opracowanie własne.",
+            digits=2,
+        ),
+    )
+    best = main[main["Model"] == "OLS"].set_index("Kurs")
+    test = panel[panel["origin"] >= market.start]
+    spread = test.groupby(test["date"].dt.year)["target"].std()
+    out.quote(
+        SECTION,
+        {
+            "model A, najniższe R²": (main["R² A"].min(), 2),
+            "model A, najwyższe R²": (main["R² A"].max(), 2),
+            "sesje w teście": (len(test), 0),
+            **{f"{rate}, OLS B, R²": (best.loc[rate, "R² B"], 2) for rate in RATES},
+            **{f"{rate}, {name}": (best.loc[rate, name], 3) for name in three for rate in RATES},
+            **{f"zmienność MEP w {year} r. (%)": (spread[year], 2) for year in spread.index},
+            "SHAP: nocny ruch USDT": (importance[FEATURES["night"]], 2),
+            "SHAP: ostatnia zmiana": (importance[FEATURES["lag"]], 2),
+        },
+    )
+
+
+def _hour_of_forecast(market: Market, out: Output) -> None:
+    # 17:00 w Buenos Aires to 4 godziny przed północą UTC
+    cases = [(rate, {"origin_hour_utc": after - 4}) for rate in RATES for after in AFTER_CLOSE]
+    values = [_test_r2(frame, market.start) for frame in _many(market, cases)]
+    size = len(AFTER_CLOSE)
+    by_hour = pd.DataFrame(
+        {rate: values[i * size : (i + 1) * size] for i, rate in enumerate(RATES)},
+        index=pd.Index(AFTER_CLOSE),
+    )
+    out.figure(
+        "6_5_godzina_prognozy",
+        charts.curve(
+            by_hour,
+            title="Dokładność zależnie od godziny wydania prognozy",
+            subtitle="R² poza próbą, OLS z trzema cechami",
+            source="opracowanie własne.",
+            colors=COLORS,
+            xlabel="Godziny od 17:00 dnia poprzedzającego sesję (9 = 2:00 w nocy, 17 = 10:00 rano)",
+            digits=2,
+        ),
+    )
+    out.quote(
+        SECTION,
+        {
+            f"prognoza {rate} z {(17 + after) % 24}:00": (by_hour.loc[after, rate], 2)
+            for rate in RATES
+            for after in (1, 9, 17)
+        },
+    )
+
+    closes = list(range(14, 21))
+    frames = _many(market, [("blue", {"close_hour_utc": hour}) for hour in closes])
+    assumed = {f"{h}:00": _test_r2(f, market.start) for h, f in zip(closes, frames, strict=True)}
+    blue = pd.DataFrame([assumed], index=pd.Index(["R² blue"], name="Założona godzina UTC"))
+    out.table("6_6_blue", blue.reset_index())
+    out.quote(SECTION, {f"blue, {hour}": (assumed[hour], 2) for hour in ("15:00", "20:00")})
+
+
+def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
+    bitso = usdt_prices(data.silver, "ARS", "crypto_hourly", "bitso")
+    rows: list[dict[str, Any]] = []
+    best_days = pd.DataFrame()
+    for rate in RATES:
+        plain = three_feature_forecast(market.quotes[rate], market.prices, market.sessions, {})
+        other = three_feature_forecast(market.quotes[rate], bitso, market.sessions, {})
+        dev, test = (plain[plain["origin"] < market.start], plain[plain["origin"] >= market.start])
+        gain = test["target"] ** 2 - (test["target"] - test["forecast"]) ** 2
+        top = gain.nlargest(5).index
+        if rate == "MEP":
+            best_days = test.loc[top].sort_values("date")
+        size, years = test["target"].abs(), test["date"].dt.year
+        first, last = years.min(), years.max()
+        groups = {
+            f"{first}–{last} (test)": test,
+            "2024 (przed testem)": dev,
+            "2024, po weekendzie lub święcie": dev[dev["nights"] > 1],
+            "2024, po jednej nocy": dev[dev["nights"] == 1],
+            **{str(year): test[years == year] for year in range(first, last + 1)},
+            "po weekendzie lub święcie": test[test["nights"] > 1],
+            "po jednej nocy": test[test["nights"] == 1],
+            "bez 5 najlepszych dni": test.drop(top),
+            "bez 5% największych ruchów": test[size <= size.quantile(0.95)],
+            "cena USDT z giełdy Bitso": other[other["origin"] >= market.start],
+        }
+        for label, group in groups.items():
+            measures = score(group, "target", "rw", "forecast", horizon=1, cluster="month")
+            rows.append({"Próba": label, "Kurs": rate, "Sesje": len(group), **measures})
+    when = pd.DataFrame(rows)
+    parts = {rate: when[when["Kurs"] == rate].set_index("Próba") for rate in RATES}
+    shown = pd.DataFrame({"Sesje": parts["MEP"]["Sesje"]})
+    for rate, part in parts.items():
+        shown[f"R² {rate}"], shown[f"p {rate}"] = part["r2_oos"], part["p"]
+    out.table("6_3_kiedy_pomaga", shown.reset_index(), digits={"p MEP": 3, "p CCL": 3})
+
+    events = best_days["date"].dt.strftime("%Y-%m-%d").map(EVENTS).fillna("–")
+    top_days = pd.DataFrame(
+        {
+            "Sesja": best_days["date"].dt.strftime("%d.%m.%Y"),
+            "Rzeczywista zmiana MEP (%)": best_days["target"],
+            "Prognoza (%)": best_days["forecast"],
+            "Zdarzenie": events,
+        }
+    )
+    out.table("6_4_najlepsze_dni", top_days, digits=1)
+
+    years_shown = [label for label in shown.index if str(label).isdigit()]
+    order = ["2024 (przed testem)", *years_shown, "po weekendzie lub święcie", "po jednej nocy"]
+    plotted = when[when["Próba"].isin(order)]
+    plotted = plotted.sort_values("Próba", key=lambda s: s.map(order.index), kind="stable")
+    labels = plotted["Próba"] + ", " + plotted["Kurs"]
+    out.figure(
+        "6_6_kiedy_pomaga",
+        charts.forest(
+            plotted.assign(role=plotted["Kurs"].str.lower()).set_index(labels),
+            title="Dokładność prognozy według okresu i długości przerwy",
+            subtitle="R² poza próbą, OLS z trzema cechami; podział według przerwy: okres testowy; "
+            "odcinki: przedział 90%",
+            source="opracowanie własne.",
+            role="role",
+            names={"mep": "MEP", "ccl": "CCL"},
+        ),
+    )
+    out.quote(
+        SECTION,
+        {
+            f"{label}, {rate}": (shown.loc[label, f"R² {rate}"], 2)
+            for label in shown.index
+            for rate in RATES
+        },
+    )
+    out.quote(SECTION, {"najlepsze sesje z opisanym zdarzeniem": ((events != "–").sum(), 0)})
+
+
+def _who_adjusts(market: Market, out: Output) -> None:
+    """Czy lukę między USDT a kursem lokalnym zamyka następna zmiana kursu, czy USDT."""
+    level = market.daily.apply(lambda prices: 100 * np.log(prices))
+    rows = []
+    for rate in RATES:
+        gap = level["USDT"] - level[rate]
+        frame = pd.DataFrame(
+            {
+                "gap": gap - gap.rolling(60, min_periods=30).mean(),
+                "usdt": level["USDT"].diff(),
+                "local": level[rate].diff(),
+                "usdt_next": level["USDT"].diff().shift(-1),
+                "local_next": level[rate].diff().shift(-1),
+                "month": market.sessions.to_period("M").astype(str),
+            }
+        ).dropna()
+        late = frame.index >= pd.Timestamp("2025-04-14")
+        for label, part in {"do 11.04.2025": frame[~late], "od 14.04.2025": frame[late]}.items():
+            for target, side in {"local_next": rate, "usdt_next": "USDT"}.items():
+                fit = clustered_ols(part, target, ["gap", "usdt", "local"], "month").loc["gap"]
+                rows.append(
+                    {
+                        "Para": f"USDT i {rate}",
+                        "Okres": label,
+                        "Zmienia się": side,
+                        "Reakcja na lukę": fit["beta"],
+                        "Błąd std.": fit["se"],
+                        "p": fit["p"],
+                        "Sesje": fit["n"],
+                    }
+                )
+    table = pd.DataFrame(rows).astype({"Sesje": int})
+    out.table("6_5_kto_sie_dostosowuje", table, digits={"p": 3})
+    of_usdt = table[table["Zmienia się"] == "USDT"]["p"]
+    local = table[table["Zmienia się"] != "USDT"]
+    labels = local["Zmienia się"] + " " + local["Okres"]
+    out.quote(
+        SECTION,
+        {
+            "USDT, najniższe p": (of_usdt.min(), 3),
+            "USDT, najwyższe p": (of_usdt.max(), 3),
+            **{f"{n}, p": (p, 3) for n, p in zip(labels, local["p"], strict=True)},
+            **{
+                f"{n}, reakcja": (b, 2)
+                for n, b in zip(labels, local["Reakcja na lukę"], strict=True)
+            },
+        },
+    )
+
+
+def _weekends(data: Inputs) -> pd.DataFrame:
+    """Rynki otwarte: ruch USDT w piątek po fixingu EBC i w weekend a poniedziałkowy fixing."""
+    fixings, parts = data.silver["official_fixings"], []
+    for currency in OPEN_MARKETS:
+        prices = usdt_prices(data.silver, currency, "crypto_hourly")
+        rate = fixings[(fixings["source"] == "ecb") & (fixings["currency"] == currency)]
+        rate = rate.sort_values("date").reset_index(drop=True)
+        rate["next"], rate["break"] = rate["rate"].shift(-1), rate["date"].shift(-1) - rate["date"]
+        friday = (rate["date"].dt.dayofweek == 4) & (rate["break"] == pd.Timedelta(days=3))
+        rate = rate[friday & (rate["quoted_to_utc"] >= prices.index[0])]
+        days = pd.DatetimeIndex(rate["date"])
+        closing = days.tz_localize("UTC") + 21 * HOUR
+        fixing, start, end = (
+            100 * np.log(known_at(prices, moment, 3 * HOUR).to_numpy())
+            for moment in (pd.DatetimeIndex(rate["quoted_to_utc"]), closing, closing + 47 * HOUR)
+        )
+        parts.append(
+            pd.DataFrame(
+                {
+                    "currency": currency,
+                    "date": days,
+                    "target": 100 * np.log(rate["next"] / rate["rate"]).to_numpy(),
+                    "friday": start - fixing,
+                    "weekend": end - start,
+                    "origin": [day.toordinal() + 2 for day in days],
+                }
+            )
+        )
+    weeks = pd.concat(parts, ignore_index=True).dropna()
+    usual = (weeks[["friday", "weekend"]].abs() < 15).all(axis=1)  # bez błędnych transakcji
+    weeks = weeks[usual].reset_index(drop=True)
+    month = weeks["date"].dt.to_period("M").astype(str)
+    return weeks.assign(resolved=weeks["origin"] + 1, rw=0.0, month=month)
+
+
+def _open_markets(data: Inputs, out: Output) -> None:
+    weeks = _weekends(data)
+    groups = {currency: weeks[weeks["currency"] == currency] for currency in OPEN_MARKETS}
+    groups["razem bez TRY"] = weeks[weeks["currency"] != "TRY"]
+    rows = []
+    for label, part in groups.items():
+        group = part.sort_values(["origin", "currency"]).reset_index(drop=True)
+        fit = clustered_ols(group, "target", ["friday", "weekend"], "month")
+        for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
+            group[version] = recursive_forecast(
+                group, "target", used, LinearRegression, start=RESTART, min_train=40
+            )
+        test = group.dropna(subset=["B"])
+        y, rw = test["target"], test["rw"]
+        rows.append(
+            {
+                "Waluta": label,
+                "Weekendy": len(group),
+                "β: piątek po fixingu": fit.loc["friday", "beta"],
+                "β: weekend": fit.loc["weekend", "beta"],
+                "p (weekend)": fit.loc["weekend", "p"],
+                "R² A": r2_oos(y, rw, test["A"]),
+                "R² B": r2_oos(y, rw, test["B"]),
+                "p CW (B a A)": clark_west(y, test["A"], test["B"], test["origin"], 0)[1],
+                "Weekendy w teście": len(test),
+            }
+        )
+    table = pd.DataFrame(rows)
+    out.table("6_7_weekend_rynki_otwarte", table, digits={"p (weekend)": 3, "p CW (B a A)": 3})
+    indexed = table.set_index("Waluta")
+    pooled, lira = indexed.loc["razem bez TRY"], indexed.loc["TRY"]
+    out.quote(
+        SECTION,
+        {
+            "piątek, najmniej": (table["β: piątek po fixingu"].min(), 2),
+            "piątek, najwięcej": (table["β: piątek po fixingu"].max(), 2),
+            "weekend razem, β": (pooled["β: weekend"], 2),
+            "weekend razem, p": (pooled["p (weekend)"], 3),
+            "weekend razem, R² A": (pooled["R² A"], 3),
+            "weekend razem, R² B": (pooled["R² B"], 3),
+            "weekend TRY, β": (lira["β: weekend"], 2),
+            "weekend TRY, p": (lira["p (weekend)"], 3),
+        },
+    )
+
+
+def build(data: Inputs, out: Output) -> None:
+    theme.use()
+    market = Market(data)
+    _prices_of_dollar(market, out)
+    _election_weekend(market, out)
+    _main_results(data, market, out)
+    _hour_of_forecast(market, out)
+    _when_it_helps(data, market, out)
+    _who_adjusts(market, out)
+    _open_markets(data, out)

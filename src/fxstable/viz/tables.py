@@ -40,6 +40,12 @@ def polish(frame: pd.DataFrame, digits: int | Mapping[str, int] = 2) -> pd.DataF
     return out
 
 
+def save(text: pd.DataFrame, path: Path, *, index: bool = False) -> None:
+    """CSV do Excela (średnik, UTF-8 z BOM); LF, żeby skrót pliku nie zależał od systemu."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text.to_csv(path, sep=";", index=index, encoding="utf-8-sig", lineterminator="\n")
+
+
 def show(
     frame: pd.DataFrame,
     caption: str,
@@ -52,8 +58,7 @@ def show(
     """Tabela gotowa do wklejenia. `name` zapisuje ją także jako CSV (średnik, UTF-8 z BOM)."""
     text = polish(frame, digits)
     if name is not None:
-        folder.mkdir(parents=True, exist_ok=True)
-        text.to_csv(folder / f"{name}.csv", sep=";", index=index, encoding="utf-8-sig")
+        save(text, folder / f"{name}.csv", index=index)
     numeric = [c for c in frame.columns if pd.api.types.is_numeric_dtype(frame[c])]
     style = text.style.set_caption(caption).set_table_styles(
         [

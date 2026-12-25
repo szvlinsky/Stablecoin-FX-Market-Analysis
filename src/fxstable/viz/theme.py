@@ -217,7 +217,7 @@ def save(fig: Figure, name: str, folder: Path = FIGURES) -> Path:
     `<name>_plain.png` nie ma tytułu ani źródła: w pracy podpisy są w tekście pod rysunkiem.
     """
     folder.mkdir(parents=True, exist_ok=True)
-    fig.savefig(folder / f"{name}.pdf")
+    fig.savefig(folder / f"{name}.pdf", metadata={"CreationDate": None})  # powtarzalny skrót
     path = folder / f"{name}.png"
     fig.savefig(path)
     _save_plain(fig, folder / f"{name}_plain.png")
