@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal, Self
 
 import yaml
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from fxstable.features.settings import FeaturesConfig, HypothesesConfig
 from fxstable.modeling.settings import EvaluationConfig
@@ -25,18 +25,27 @@ DEFAULT_FEATURES_DIR = PROJECT_ROOT / "data" / "features"
 DEFAULT_FEATURES_REPORTS_DIR = PROJECT_ROOT / "reports" / "features"
 DEFAULT_EVALUATION_DIR = PROJECT_ROOT / "data" / "evaluation"
 DEFAULT_EVALUATION_REPORTS_DIR = PROJECT_ROOT / "reports" / "evaluation"
+DEFAULT_THESIS_DIR = PROJECT_ROOT / "reports" / "thesis"
+DEFAULT_REPLICATIONS_DIR = PROJECT_ROOT / "data" / "replications"
 
 
 class Sample(Strict):
-    """Okno badania wspólne dla silver i gold; zamrożone (nigdy z zegara systemowego)."""
+    """Okno badania wspólne dla silver i gold; zamrożone (nigdy z zegara systemowego).
+
+    `raw_asof` zamraża także wersje danych: silver widzi tylko rekordy pobrane do tej chwili, więc
+    późniejsza ingestia (nowe dni, korekty źródeł) nie zmienia wyników. Brak = najnowszy stan raw.
+    """
 
     start: date
     end: date
+    raw_asof: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
         if self.start > self.end:
             raise ValueError("sample.start musi być nie późniejszy niż sample.end")
+        if self.raw_asof is not None and self.raw_asof.date() <= self.end:
+            raise ValueError("sample.raw_asof musi być po sample.end (dane z całego okna)")
         return self
 
 
