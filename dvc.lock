@@ -661,3 +661,150 @@ stages:
       hash: md5
       md5: 9faf6d3811aa5388f28949ea78a438bf
       size: 1251
+  evaluate:
+    cmd: uv run fxstable evaluate
+    deps:
+    - path: data/features/dataset.parquet
+      hash: md5
+      md5: 1779645eeb91631e0dda46728c45f69b
+      size: 6434530
+    - path: data/features/dictionary.csv
+      hash: md5
+      md5: d4ab801b75ce36378d4819940045e3ca
+      size: 14578
+    - path: data/features/hypotheses/monthly.parquet
+      hash: md5
+      md5: 631c4f78b286953bfb8366f7104bb6e3
+      size: 510052
+    - path: data/features/hypotheses/official.parquet
+      hash: md5
+      md5: 357db77055cdc88b9a25950b082c864f
+      size: 10094
+    - path: data/features/hypotheses/overnight.parquet
+      hash: md5
+      md5: b8e9cce091e8bd135f5a508ff9a66f7c
+      size: 233521
+    - path: src/fxstable/modeling/data.py
+      hash: md5
+      md5: 8dbd90f52524888e5e32486d065d3256
+      size: 6896
+    - path: src/fxstable/modeling/evaluation.py
+      hash: md5
+      md5: 53df52e0c8bbe54af97143518a641f4a
+      size: 8015
+    - path: src/fxstable/modeling/experiments.py
+      hash: md5
+      md5: ccda308f50e091b7f1f169f264626a8f
+      size: 14961
+    - path: src/fxstable/modeling/metrics.py
+      hash: md5
+      md5: a7a82057141632e1925d6bcd07621d71
+      size: 2402
+    - path: src/fxstable/modeling/models.py
+      hash: md5
+      md5: 850661633b5d5ce6b932a0ef94769e78
+      size: 2608
+    - path: src/fxstable/modeling/tuning.py
+      hash: md5
+      md5: e6049df103d9880f81900539c6c7943b
+      size: 5243
+    params:
+      params.yaml:
+        evaluation.experiments:
+          daily:
+            horizons:
+            - 1
+            - 5
+            - 21
+            test_start: '2025-01-01'
+            min_train: 800
+            ols_refit_every: 21
+            nested_against: model_a
+            tuning:
+              block_months: 12
+              validation_start: '2023-01-01'
+              validation_window: 365
+              trials: 15
+              tune_every: 126
+              refit_every: 42
+          barometer:
+            horizons:
+            - 3
+            - 6
+            - 12
+            test_start: '2021-01-01'
+            min_train: 300
+            nested_against: random_walk
+          monthly:
+            horizons:
+            - 3
+            - 6
+            test_start: '2021-01-01'
+            min_train: 140
+            ols_refit_every: 3
+            nested_against: random_walk
+            tuning:
+              block_months: 12
+              validation_start: '2019-11-01'
+              validation_window: 36
+              trials: 20
+              tune_every: 6
+              refit_every: 3
+          overnight:
+            horizons:
+            - 1
+            test_start: '2025-01-01'
+            min_train: 120
+            ols_refit_every: 21
+            nested_against: model_a
+            tuning:
+              block_months: 6
+              validation_start: '2024-01-02'
+              validation_window: 365
+              trials: 30
+              tune_every: 21
+              refit_every: 21
+          official:
+            horizons:
+            - 1
+            test_start: '2026-07-01'
+            min_train: 40
+            nested_against: model_a
+        evaluation.fixed_params:
+          Ridge:
+            alpha: 1000
+          XGBoost:
+            n_estimators: 165
+            max_depth: 3
+            learning_rate: 0.045
+            min_child_weight: 10
+            reg_lambda: 3
+            colsample_bytree: 0.7
+        evaluation.optuna: true
+        features.scopes.pooled:
+          currencies:
+          - TRY
+          - BRL
+          - MXN
+          - PLN
+        split:
+          initial_train_end: '2024-12-31'
+          oos_start: '2026-07-01'
+          prospective_start: '2026-12-01'
+    outs:
+    - path: data/evaluation/forecasts.parquet
+      hash: md5
+      md5: aa9ec3a73c10bf2d39d1728d49d37798
+      size: 921490
+    - path: data/evaluation/metrics.csv
+      hash: md5
+      md5: 1e26e5be72d55b843ddaa51cfac4dde6
+      size: 7239
+    - path: data/evaluation/parameters.csv
+      hash: md5
+      md5: b41f370a8f85624efe052d9825612bbe
+      size: 11971
+    - path: reports/evaluation/metrics.json
+      hash: md5
+      md5: f010c20f41655cf49d46d96fdd9418fe
+      size: 12567

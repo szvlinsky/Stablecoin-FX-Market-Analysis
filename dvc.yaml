@@ -114,3 +114,30 @@ stages:
       - data/features/hypotheses/official.parquet
     metrics:
       - reports/features/hypotheses.json: {cache: false}
+
+  evaluate: # prognozy i miary wszystkich testów pracy (strojenie trwa kilka minut)
+    cmd: uv run fxstable evaluate
+    deps: # bez cli.py i tracking.py: nie wpływają na wynik
+      - data/features/dataset.parquet
+      - data/features/dictionary.csv
+      - data/features/hypotheses/monthly.parquet
+      - data/features/hypotheses/overnight.parquet
+      - data/features/hypotheses/official.parquet
+      - src/fxstable/modeling/data.py
+      - src/fxstable/modeling/evaluation.py
+      - src/fxstable/modeling/experiments.py
+      - src/fxstable/modeling/metrics.py
+      - src/fxstable/modeling/models.py
+      - src/fxstable/modeling/tuning.py
+    params:
+      - split
+      - features.scopes.pooled
+      - evaluation.optuna
+      - evaluation.fixed_params
+      - evaluation.experiments
+    outs:
+      - data/evaluation/forecasts.parquet
+      - data/evaluation/metrics.csv
+      - data/evaluation/parameters.csv
+    metrics:
+      - reports/evaluation/metrics.json: {cache: false}
