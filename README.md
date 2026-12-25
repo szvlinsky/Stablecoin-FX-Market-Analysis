@@ -68,6 +68,29 @@ a MFW publikuje dane z opóźnieniem. Kolumna `_recent` pokazuje kierunek, a nie
 Pojedyncze sekcje raportu liczy `uv run fxstable report barometer argentina` (nazwy: `data`, `timing`, `daily`,
 `barometer`, `monthly`, `argentina`, `bolivia`).
 
+## Praca z DVC
+
+| Chcę | Komenda |
+|---|---|
+| sprawdzić, czy wyniki odpowiadają kodowi i danym | `uv run dvc status` |
+| przeliczyć to, co się zmieniło | `uv run dvc repro` |
+| przeliczyć wszystko od zera (ok. 5 minut) | `uv run dvc repro -f` |
+| przeliczyć jeden etap z poprzednikami | `uv run dvc repro evaluate` |
+| porównać miary i parametry z inną gałęzią lub tagiem | `uv run dvc metrics diff thesis-v1`, `uv run dvc params diff thesis-v1` |
+| wrócić do stanu z pracy | `git switch --detach thesis-v1`, potem `uv run dvc checkout` |
+
+Przed przejściem na inny commit zapisz nowo pobrane dane (`uv run dvc commit -f ingest`), bo `dvc checkout` odtwarza
+`data/raw` z tamtego commita. Gdy wynik komendy trafia do pliku lub potoku w systemie Windows, ustaw `PYTHONUTF8=1`.
+
+Git przechowuje kod, `dvc.lock`, tabele i liczby, ale nie dane. Są one w `.dvc/cache` na komputerze, na którym powstały,
+więc świeży klon potrzebuje tej pamięci: `uv run dvc cache dir --local <ścieżka>`, a potem `uv run dvc checkout`. Kopię
+zapasową na innym dysku tworzą dwie komendy, a `uv run dvc pull` ją odczytuje:
+
+```bash
+uv run dvc remote add --local -d kopia <ścieżka>
+uv run dvc push
+```
+
 ## Ocena prognoz
 
 ```bash
