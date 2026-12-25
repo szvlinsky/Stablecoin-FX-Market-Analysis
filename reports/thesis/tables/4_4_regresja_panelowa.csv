@@ -1,0 +1,10 @@
+﻿Rachunek kapitałowy;Horyzont (mies.);β premii;Błąd std.;p;Waluty;Obserwacje
+zamknięty;3;0,28;0,02;<0,001;22;1 433
+zamknięty;6;0,52;0,06;<0,001;22;1 361
+zamknięty;12;1,02;0,19;<0,001;21;1 231
+zamknięty, bez ARS i NGN;3;0,27;0,16;0,119;20;1 256
+zamknięty, bez ARS i NGN;6;0,50;0,33;0,139;20;1 190
+zamknięty, bez ARS i NGN;12;0,31;0,36;0,393;19;1 072
+otwarty;3;0,05;0,05;0,288;31;2 004
+otwarty;6;0,08;0,10;0,423;31;1 902
+otwarty;12;−0,02;0,16;0,925;31;1 714

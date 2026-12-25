@@ -17,5 +17,6 @@ reports/*
 !reports/preprocessing/
 !reports/features/
 !reports/evaluation/
+!reports/thesis/
 notebooks/*
 thesis/*

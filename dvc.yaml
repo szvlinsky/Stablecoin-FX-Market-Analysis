@@ -30,6 +30,7 @@ stages:
     deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
     params:
       - sample.start
+      - sample.raw_asof
       - split.initial_train_end
       - preprocess.currencies
       - preprocess.selection
@@ -54,6 +55,8 @@ stages:
       - data/processed/official_fixings.parquet
       - data/processed/monthly_rates.parquet
       - data/processed/p2p_prices.parquet
+      - data/processed/p2p_ads.parquet
+      - data/processed/p2p_venues.parquet
     metrics:
       - reports/preprocessing/standardize.json: {cache: false}
 
@@ -141,3 +144,25 @@ stages:
       - data/evaluation/parameters.csv
     metrics:
       - reports/evaluation/metrics.json: {cache: false}
+
+  report: # wszystkie tabele i rysunki pracy; numbers.json = liczby cytowane w tekście
+    cmd: uv run fxstable report
+    deps:
+      - data/processed
+      - data/features
+      - data/evaluation
+      - src/fxstable/audit/fx_timing.py
+      - src/fxstable/features
+      - src/fxstable/modeling
+      - src/fxstable/report
+      - src/fxstable/viz
+    params:
+      - split
+      - features.scopes
+      - hypotheses
+      - evaluation.experiments
+    outs:
+      - reports/thesis/tables: {cache: false}
+      - reports/thesis/figures
+    metrics:
+      - reports/thesis/numbers.json: {cache: false}

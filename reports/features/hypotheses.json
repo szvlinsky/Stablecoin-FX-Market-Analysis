@@ -1,28 +1,28 @@
 {
   "clock": {
-    "rows": 22683,
-    "rows_with_target": 22668,
+    "rows": 22951,
+    "rows_with_target": 22936,
     "first": "2018-08-24",
-    "last": "2026-11-30",
+    "last": "2026-12-24",
     "groups": {
-      "BRL/ecb": 1571,
-      "BRL/ptax": 1538,
-      "BRL/yahoo": 1594,
-      "COP/trm": 913,
-      "COP/yahoo": 1005,
-      "IDR/ecb": 2116,
-      "IDR/yahoo": 2150,
-      "KRW/ecb": 759,
-      "KRW/yahoo": 772,
-      "MXN/ecb": 942,
-      "MXN/yahoo": 958,
+      "BRL/ecb": 1589,
+      "BRL/ptax": 1556,
+      "BRL/yahoo": 1612,
+      "COP/trm": 930,
+      "COP/yahoo": 1022,
+      "IDR/ecb": 2134,
+      "IDR/yahoo": 2168,
+      "KRW/ecb": 777,
+      "KRW/yahoo": 790,
+      "MXN/ecb": 960,
+      "MXN/yahoo": 976,
       "PLN/ecb": 820,
       "PLN/nbp": 807,
       "PLN/yahoo": 835,
-      "TRY/ecb": 1774,
-      "TRY/yahoo": 1802,
-      "ZAR/ecb": 1148,
-      "ZAR/yahoo": 1164
+      "TRY/ecb": 1792,
+      "TRY/yahoo": 1820,
+      "ZAR/ecb": 1166,
+      "ZAR/yahoo": 1182
     }
   },
   "monthly": {
@@ -43,21 +43,21 @@
     }
   },
   "overnight": {
-    "rows": 2559,
-    "rows_with_target": 2556,
+    "rows": 2601,
+    "rows_with_target": 2598,
     "first": "2023-05-03",
-    "last": "2026-11-30",
+    "last": "2026-12-24",
     "groups": {
-      "blue": 852,
-      "ccl": 852,
-      "mep": 852
+      "blue": 866,
+      "ccl": 866,
+      "mep": 866
     }
   },
   "official": {
-    "rows": 106,
-    "rows_with_target": 106,
+    "rows": 124,
+    "rows_with_target": 124,
     "first": "2026-07-01",
-    "last": "2026-11-28",
+    "last": "2026-12-24",
     "groups": {}
   }
 }

@@ -1,0 +1,11 @@
+﻿Źródło;Waluta;Godziny kwotowania według przepisów;Najlepsze przesunięcie (h);Mediana różnicy w oknie (pb);Najmniejsza różnica poza oknem (pb);Dni
+EBC;BRL;uzgodnienie o 14:10 czasu Frankfurtu;0;14,1;17,8;705
+EBC;IDR;uzgodnienie o 14:10 czasu Frankfurtu;−5;14,2;11,9;440
+EBC;KRW;uzgodnienie o 14:10 czasu Frankfurtu;0;3,0;5,8;702
+EBC;MXN;uzgodnienie o 14:10 czasu Frankfurtu;0;5,3;9,4;713
+EBC;PLN;uzgodnienie o 14:10 czasu Frankfurtu;0;3,9;7,6;713
+EBC;TRY;uzgodnienie o 14:10 czasu Frankfurtu;0;1,2;1,5;713
+EBC;ZAR;uzgodnienie o 14:10 czasu Frankfurtu;0;4,7;10,3;713
+NBP, tabela A;PLN;kwotowania o 11:00 czasu Warszawy;0;2,1;6,9;701
+PTAX, Brazylia;BRL;średnia z czterech pomiarów, 10:00–13:10 w Brasílii;0;4,0;8,1;701
+TRM, Kolumbia;COP;średnia ważona transakcji, 7:30–13:00 w Bogocie;0;7,9;9,8;658

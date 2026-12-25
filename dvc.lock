@@ -5,16 +5,16 @@ stages:
     deps:
     - path: src/fxstable/cli.py
       hash: md5
-      md5: bf188f574c58bebe467cd032ebca0cdd
-      size: 6678
+      md5: 171a63eb8703bf03089b6d54da9dca51
+      size: 6919
     - path: src/fxstable/config.py
       hash: md5
-      md5: d795408ae10d6ca79315649dd0275441
-      size: 12301
+      md5: 61425df43c3b05268283e29c509e7507
+      size: 13101
     - path: src/fxstable/ingestion
       hash: md5
-      md5: 208eef522fdbc851b92122ada750648d.dir
-      size: 84516
+      md5: 956e60ff93d41bbb02b47b667365c977.dir
+      size: 84746
       nfiles: 24
     params:
       params.yaml:
@@ -221,25 +221,25 @@ stages:
     outs:
     - path: data/raw
       hash: md5
-      md5: ee37e79152ca14f2765ea6d718778511.dir
-      size: 34731911
-      nfiles: 1062
+      md5: ae1bc4376aee460759332f4d79592b77.dir
+      size: 35414604
+      nfiles: 1219
   select:
     cmd: uv run fxstable preprocess select
     deps:
     - path: data/raw
       hash: md5
-      md5: ee37e79152ca14f2765ea6d718778511.dir
-      size: 34731911
-      nfiles: 1062
+      md5: ae1bc4376aee460759332f4d79592b77.dir
+      size: 35414604
+      nfiles: 1219
     - path: src/fxstable/catalog.py
       hash: md5
       md5: f5610618b868323df0776a2d01b9d1f0
       size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 0e00923afd03b034220f54d638e78810.dir
-      size: 63589
+      md5: 28bf12f2fa22721f8431d15d54643215.dir
+      size: 64600
       nfiles: 14
     params:
       params.yaml:
@@ -279,6 +279,7 @@ stages:
               secondary:
                 venue: bybit
                 symbol: USDT/PLN
+        sample.raw_asof: '2026-12-25T21:30:00Z'
         sample.start: '2020-01-01'
         split.initial_train_end: '2024-12-31'
     outs:
@@ -296,24 +297,24 @@ stages:
       size: 10714
     - path: reports/preprocessing/select.json
       hash: md5
-      md5: 44f653c0dcacc9f6997cdd5c3185f4cd
-      size: 5754
+      md5: f8891728e8a906e1c2ec69ffde8f32cd
+      size: 5777
   standardize:
     cmd: uv run fxstable preprocess standardize
     deps:
     - path: data/raw
       hash: md5
-      md5: ee37e79152ca14f2765ea6d718778511.dir
-      size: 34731911
-      nfiles: 1062
+      md5: ae1bc4376aee460759332f4d79592b77.dir
+      size: 35414604
+      nfiles: 1219
     - path: src/fxstable/catalog.py
       hash: md5
       md5: f5610618b868323df0776a2d01b9d1f0
       size: 4949
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 0e00923afd03b034220f54d638e78810.dir
-      size: 63589
+      md5: 28bf12f2fa22721f8431d15d54643215.dir
+      size: 64600
       nfiles: 14
     params:
       params.yaml:
@@ -326,59 +327,68 @@ stages:
         preprocess.max_age_days.ccxt: 3
         sample:
           start: '2020-01-01'
-          end: '2026-11-30'
+          end: '2026-12-24'
+          raw_asof: '2026-12-25T21:30:00Z'
     outs:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ec4d3fd4e44913f7b9464ba74e071918
-      size: 3645045
+      md5: 8cab0d772d966a87bef77b1587d7c4fc
+      size: 3685709
     - path: data/processed/crypto_hourly.parquet
       hash: md5
-      md5: 71db5fcd4767a3ea7de02bba19dec23c
-      size: 12073267
+      md5: be277a776d709760731d9394e1e012ff
+      size: 12199741
     - path: data/processed/fx_daily.parquet
       hash: md5
-      md5: f934b42d0605581cf8de79beaadc7664
-      size: 2082947
+      md5: 01daa0305ee398ebad4de97ce5bbe15d
+      size: 2096195
     - path: data/processed/fx_hourly.parquet
       hash: md5
-      md5: 8b11ad604795815d42ade0ff0a4f6c4f
-      size: 3520989
+      md5: 5e485207e1041dee7f611f7b26dd04c0
+      size: 3606884
     - path: data/processed/monthly_rates.parquet
       hash: md5
       md5: c9b02793f7a5a9d8e25681bc42fce39e
       size: 128547
     - path: data/processed/official_fixings.parquet
       hash: md5
-      md5: 6d940e7d7c01c8647a95bb817b1caf64
-      size: 666170
+      md5: d9aefffa24309dec94be3c32891f9c5c
+      size: 651573
+    - path: data/processed/p2p_ads.parquet
+      hash: md5
+      md5: 02cb4832476add5f7d58f2c85fb4d20c
+      size: 10885
     - path: data/processed/p2p_prices.parquet
       hash: md5
-      md5: 8dc5f1c9f63a7c43774c8e05d0072adb
-      size: 827345
+      md5: 0e09fad40660f77b415826b5acbe8b70
+      size: 877651
+    - path: data/processed/p2p_venues.parquet
+      hash: md5
+      md5: 0a98a477b275bfaedcb7b57140ea641a
+      size: 6788
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 7429a36248223b0b6f067dc3c33da504
-      size: 869631
+      md5: d6d6d779ccddcd70cbb7f6fdc0f5cda0
+      size: 877437
     - path: reports/preprocessing/standardize.json
       hash: md5
-      md5: a82919fc52d616066b6bed140e42c6f8
-      size: 22497
+      md5: 2dc35c411bb07dd313965ca15b2a4283
+      size: 22578
   panel:
     cmd: uv run fxstable preprocess panel
     deps:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ec4d3fd4e44913f7b9464ba74e071918
-      size: 3645045
+      md5: 8cab0d772d966a87bef77b1587d7c4fc
+      size: 3685709
     - path: data/processed/fx_daily.parquet
       hash: md5
-      md5: f934b42d0605581cf8de79beaadc7664
-      size: 2082947
+      md5: 01daa0305ee398ebad4de97ce5bbe15d
+      size: 2096195
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 7429a36248223b0b6f067dc3c33da504
-      size: 869631
+      md5: d6d6d779ccddcd70cbb7f6fdc0f5cda0
+      size: 877437
     - path: data/processed/series_candidates.parquet
       hash: md5
       md5: b9daa93903b75e132fb8a9923e55e991
@@ -389,8 +399,8 @@ stages:
       size: 5522
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 0e00923afd03b034220f54d638e78810.dir
-      size: 63589
+      md5: 28bf12f2fa22721f8431d15d54643215.dir
+      size: 64600
       nfiles: 14
     params:
       params.yaml:
@@ -438,23 +448,24 @@ stages:
           argentina: 14
         sample:
           start: '2020-01-01'
-          end: '2026-11-30'
+          end: '2026-12-24'
+          raw_asof: '2026-12-25T21:30:00Z'
     outs:
     - path: data/processed/panel_daily.parquet
       hash: md5
-      md5: 3ee3593c80f83af28351dbe1e1fbfaaf
-      size: 4101131
+      md5: 9f377884ff8b878eab722213f1036e58
+      size: 4069694
     - path: reports/preprocessing/panel.json
       hash: md5
-      md5: 96894c104e009fa47f2ee8129224f849
-      size: 11489
+      md5: a4db32802daf1da0d5d810f435b82494
+      size: 11517
   features:
     cmd: uv run fxstable features
     deps:
     - path: data/processed/panel_daily.parquet
       hash: md5
-      md5: 3ee3593c80f83af28351dbe1e1fbfaaf
-      size: 4101131
+      md5: 9f377884ff8b878eab722213f1036e58
+      size: 4069694
     - path: src/fxstable/features
       hash: md5
       md5: 791fa43c59de14dfe2877f53ba849f57.dir
@@ -545,51 +556,52 @@ stages:
             - commodities_ext
         sample:
           start: '2020-01-01'
-          end: '2026-11-30'
+          end: '2026-12-24'
+          raw_asof: '2026-12-25T21:30:00Z'
     outs:
     - path: data/features/dataset.parquet
       hash: md5
-      md5: 1779645eeb91631e0dda46728c45f69b
-      size: 6434530
+      md5: f5b1cb51c806310aace5955c62a3edb2
+      size: 6519836
     - path: data/features/dictionary.csv
       hash: md5
       md5: d4ab801b75ce36378d4819940045e3ca
       size: 14578
     - path: reports/features/features.json
       hash: md5
-      md5: 024f3e446deffc1f4dcc342e13a0aeae
-      size: 6853
+      md5: 22adfe6c1ee66f64af3b596901b6b75e
+      size: 6857
   hypotheses:
     cmd: uv run fxstable hypotheses
     deps:
     - path: data/processed/crypto_daily.parquet
       hash: md5
-      md5: ec4d3fd4e44913f7b9464ba74e071918
-      size: 3645045
+      md5: 8cab0d772d966a87bef77b1587d7c4fc
+      size: 3685709
     - path: data/processed/crypto_hourly.parquet
       hash: md5
-      md5: 71db5fcd4767a3ea7de02bba19dec23c
-      size: 12073267
+      md5: be277a776d709760731d9394e1e012ff
+      size: 12199741
     - path: data/processed/fx_daily.parquet
       hash: md5
-      md5: f934b42d0605581cf8de79beaadc7664
-      size: 2082947
+      md5: 01daa0305ee398ebad4de97ce5bbe15d
+      size: 2096195
     - path: data/processed/monthly_rates.parquet
       hash: md5
       md5: c9b02793f7a5a9d8e25681bc42fce39e
       size: 128547
     - path: data/processed/official_fixings.parquet
       hash: md5
-      md5: 6d940e7d7c01c8647a95bb817b1caf64
-      size: 666170
+      md5: d9aefffa24309dec94be3c32891f9c5c
+      size: 651573
     - path: data/processed/p2p_prices.parquet
       hash: md5
-      md5: 8dc5f1c9f63a7c43774c8e05d0072adb
-      size: 827345
+      md5: 0e09fad40660f77b415826b5acbe8b70
+      size: 877651
     - path: data/processed/reference_daily.parquet
       hash: md5
-      md5: 7429a36248223b0b6f067dc3c33da504
-      size: 869631
+      md5: d6d6d779ccddcd70cbb7f6fdc0f5cda0
+      size: 877437
     - path: data/processed/series_selection.parquet
       hash: md5
       md5: dbf464ddb87155fc9e54719bdbce43a5
@@ -643,31 +655,31 @@ stages:
     outs:
     - path: data/features/hypotheses/clock.parquet
       hash: md5
-      md5: 745ff07c06cce657e80e70991b596472
-      size: 1807845
+      md5: 1396872e85aaaffca3b1e73cad2821af
+      size: 1783912
     - path: data/features/hypotheses/monthly.parquet
       hash: md5
       md5: 631c4f78b286953bfb8366f7104bb6e3
       size: 510052
     - path: data/features/hypotheses/official.parquet
       hash: md5
-      md5: 357db77055cdc88b9a25950b082c864f
-      size: 10094
+      md5: 7581dba5c72c7cf32d8c8b8d4ffaca34
+      size: 10991
     - path: data/features/hypotheses/overnight.parquet
       hash: md5
-      md5: b8e9cce091e8bd135f5a508ff9a66f7c
-      size: 233521
+      md5: b7f59ad8cb0fc153a061811de3c8e50f
+      size: 238341
     - path: reports/features/hypotheses.json
       hash: md5
-      md5: 9faf6d3811aa5388f28949ea78a438bf
+      md5: 0c9ed6c507c939ccec022c0d79341199
       size: 1251
   evaluate:
     cmd: uv run fxstable evaluate
     deps:
     - path: data/features/dataset.parquet
       hash: md5
-      md5: 1779645eeb91631e0dda46728c45f69b
-      size: 6434530
+      md5: f5b1cb51c806310aace5955c62a3edb2
+      size: 6519836
     - path: data/features/dictionary.csv
       hash: md5
       md5: d4ab801b75ce36378d4819940045e3ca
@@ -678,12 +690,12 @@ stages:
       size: 510052
     - path: data/features/hypotheses/official.parquet
       hash: md5
-      md5: 357db77055cdc88b9a25950b082c864f
-      size: 10094
+      md5: 7581dba5c72c7cf32d8c8b8d4ffaca34
+      size: 10991
     - path: data/features/hypotheses/overnight.parquet
       hash: md5
-      md5: b8e9cce091e8bd135f5a508ff9a66f7c
-      size: 233521
+      md5: b7f59ad8cb0fc153a061811de3c8e50f
+      size: 238341
     - path: src/fxstable/modeling/data.py
       hash: md5
       md5: 8dbd90f52524888e5e32486d065d3256
@@ -694,8 +706,8 @@ stages:
       size: 8015
     - path: src/fxstable/modeling/experiments.py
       hash: md5
-      md5: ccda308f50e091b7f1f169f264626a8f
-      size: 14961
+      md5: 01af15a71d6fff8ed47ae388d713dcef
+      size: 17179
     - path: src/fxstable/modeling/metrics.py
       hash: md5
       md5: a7a82057141632e1925d6bcd07621d71
@@ -711,7 +723,7 @@ stages:
     params:
       params.yaml:
         evaluation.experiments:
-          daily:
+          daily: &id001
             horizons:
             - 1
             - 5
@@ -727,6 +739,7 @@ stages:
               trials: 15
               tune_every: 126
               refit_every: 42
+          direction: *id001
           barometer:
             horizons:
             - 3
@@ -790,21 +803,214 @@ stages:
         split:
           initial_train_end: '2024-12-31'
           oos_start: '2026-07-01'
-          prospective_start: '2026-12-01'
+          prospective_start: '2026-12-25'
     outs:
     - path: data/evaluation/forecasts.parquet
       hash: md5
-      md5: aa9ec3a73c10bf2d39d1728d49d37798
-      size: 921490
+      md5: 905a796ce1ae7fa4938258b82547f10f
+      size: 1353526
     - path: data/evaluation/metrics.csv
       hash: md5
-      md5: 1e26e5be72d55b843ddaa51cfac4dde6
-      size: 7239
+      md5: 011772201b89a243a7fd418f5eda4ec3
+      size: 9079
     - path: data/evaluation/parameters.csv
       hash: md5
-      md5: b41f370a8f85624efe052d9825612bbe
-      size: 11971
+      md5: e03ec6506e44659f5187137aab0c1b14
+      size: 14706
     - path: reports/evaluation/metrics.json
       hash: md5
-      md5: f010c20f41655cf49d46d96fdd9418fe
-      size: 12567
+      md5: 98f502f8dc593b9b5396c7e01923a35c
+      size: 15790
+  report:
+    cmd: uv run fxstable report
+    deps:
+    - path: data/evaluation
+      hash: md5
+      md5: 441d037cdb811c82079dcfef8e2c4480.dir
+      size: 1377311
+      nfiles: 3
+    - path: data/features
+      hash: md5
+      md5: a5654f33b2c8adbeaf20f758a4cc20b6.dir
+      size: 9077710
+      nfiles: 6
+    - path: data/processed
+      hash: md5
+      md5: b1f4f0d2c4f6945f8e31972abd7c9b52.dir
+      size: 28241062
+      nfiles: 14
+    - path: src/fxstable/audit/fx_timing.py
+      hash: md5
+      md5: 99b30fb0262b0dfc0000ccb381d9555b
+      size: 16826
+    - path: src/fxstable/features
+      hash: md5
+      md5: 791fa43c59de14dfe2877f53ba849f57.dir
+      size: 55238
+      nfiles: 9
+    - path: src/fxstable/modeling
+      hash: md5
+      md5: 57c05d62e7f4c2db564f2f46a71f9da3.dir
+      size: 54673
+      nfiles: 11
+    - path: src/fxstable/report
+      hash: md5
+      md5: 8fc40075dd2cf9ea388c39c002d162f9.dir
+      size: 115014
+      nfiles: 14
+    - path: src/fxstable/viz
+      hash: md5
+      md5: b01cb43b29fb3609edb8b23eab0e72a8.dir
+      size: 25445
+      nfiles: 4
+    params:
+      params.yaml:
+        evaluation.experiments:
+          daily: &id002
+            horizons:
+            - 1
+            - 5
+            - 21
+            test_start: '2025-01-01'
+            min_train: 800
+            ols_refit_every: 21
+            nested_against: model_a
+            tuning:
+              block_months: 12
+              validation_start: '2023-01-01'
+              validation_window: 365
+              trials: 15
+              tune_every: 126
+              refit_every: 42
+          direction: *id002
+          barometer:
+            horizons:
+            - 3
+            - 6
+            - 12
+            test_start: '2021-01-01'
+            min_train: 300
+            nested_against: random_walk
+          monthly:
+            horizons:
+            - 3
+            - 6
+            test_start: '2021-01-01'
+            min_train: 140
+            ols_refit_every: 3
+            nested_against: random_walk
+            tuning:
+              block_months: 12
+              validation_start: '2019-11-01'
+              validation_window: 36
+              trials: 20
+              tune_every: 6
+              refit_every: 3
+          overnight:
+            horizons:
+            - 1
+            test_start: '2025-01-01'
+            min_train: 120
+            ols_refit_every: 21
+            nested_against: model_a
+            tuning:
+              block_months: 6
+              validation_start: '2024-01-02'
+              validation_window: 365
+              trials: 30
+              tune_every: 21
+              refit_every: 21
+          official:
+            horizons:
+            - 1
+            test_start: '2026-07-01'
+            min_train: 40
+            nested_against: model_a
+        features.scopes:
+          pooled:
+            currencies:
+            - TRY
+            - BRL
+            - MXN
+            - PLN
+          pooled_wide:
+            currencies:
+            - TRY
+            - BRL
+            - MXN
+            - PLN
+            - UAH
+            - KZT
+          ars:
+            currencies:
+            - ARS
+          extended:
+            currencies:
+            - ARS
+            - TRY
+            - BRL
+            - UAH
+            - MXN
+            - PLN
+            - KZT
+            - IDR
+            - COP
+            - KRW
+        hypotheses:
+          clock:
+            currencies:
+            - TRY
+            - BRL
+            - MXN
+            - PLN
+            - COP
+            - ZAR
+            - KRW
+            - IDR
+            window: 21
+            max_change_pct: 5
+          monthly:
+            horizons:
+            - 3
+            - 6
+            - 12
+            premium_threshold_pct: 5
+            closed_below: 0.5
+            event_months: 6
+            event_size_pct: 10
+          overnight:
+            currency: ARS
+            start: '2023-05-02'
+            close_hour_utc: 20
+            origin_hour_utc: 13
+            calendar: mep
+            rates:
+              mep: argentina_mep
+              ccl: argentina_ccl
+              blue: bluelytics_blue
+              official: bluelytics_oficial
+          official:
+            currency: BOB
+            source: bolivia
+            platform: binance_p2p
+            start: '2026-07-01'
+            origin_hour_utc: 12
+        split:
+          initial_train_end: '2024-12-31'
+          oos_start: '2026-07-01'
+          prospective_start: '2026-12-25'
+    outs:
+    - path: reports/thesis/figures
+      hash: md5
+      md5: f3046e8acb5d6a56b75cecd22fb9233d.dir
+      size: 6010359
+      nfiles: 66
+    - path: reports/thesis/numbers.json
+      hash: md5
+      md5: ab844bbfc94f0793f0f590afc45e33ac
+      size: 10368
+    - path: reports/thesis/tables
+      hash: md5
+      md5: e3fd80897d803df0451ae6cb1a3ceb13.dir
+      size: 16077
+      nfiles: 35

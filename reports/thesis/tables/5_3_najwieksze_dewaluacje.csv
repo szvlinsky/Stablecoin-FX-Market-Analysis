@@ -1,0 +1,5 @@
+﻿Średnia;20 największych osłabień;pozostałe miesiące;najwyższa wartość
+rzeczywista zmiana;67,3;3,1;112,4
+prognoza OLS;15,4;2,4;35,2
+prognoza Ridge;11,2;2,2;29,7
+prognoza XGBoost;5,3;2,3;61,9
