@@ -20,7 +20,7 @@ Model B to model A i cechy stablecoinów. R² jest liczone poza próbą względe
 | H1 | otwarty (TRY, BRL, MXN, PLN) | Brak istotnej poprawy. Silny związek premii z kursem (korelacja 0,79–0,93 dla BRL, MXN i PLN) powstaje z łączenia danych po dacie. W tej samej chwili wynosi od -0,01 do 0,12. |
 | H2 | zamknięty rachunek kapitałowy (59 walut MFW w panelu) | Premia poprzedza osłabienie kursu oficjalnego: R² 27%, 37% i 43% na 3, 6 i 12 miesięcy. Bez ARS i NGN R² na 6 miesięcy spada do 8%. |
 | H3 | Argentyna między sesjami | Nocny ruch USDT daje R² 16% dla MEP i 21% dla CCL. Po korekcie Holma p = 0,065, a przewaga skupia się w kilku sesjach. |
-| H4 | Boliwia, cena P2P | Pilotaż na 84 dniach: bez istotnej przewagi nad modelem AR(1). |
+| H4 | Boliwia, cena P2P | Pilotaż na 84 dniach: bez istotnej przewagi nad modelem AR(1). W Kolumbii USDT wyprzedza kurs TRM, ale nie wnosi nic ponad zwykły rynek. |
 
 Wszystkie liczby z pracy są w [numbers.json](reports/thesis/numbers.json), a tabele w [reports/thesis](reports/thesis/tables).
 
@@ -72,7 +72,7 @@ uv run pytest --no-cov tests/test_full_pipeline.py
 | [Architektura](docs/architecture.md) | wzorce, zasady, których pilnuje kod, układ kodu i sposób rozbudowy |
 | [Dane](docs/data.md) | źródła, chwila dostępności, tabele gold, podział czasu i ograniczenia |
 | [Ocena prognoz](docs/evaluation.md) | testy, Optuna, MLflow i własny eksperyment |
-| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v2`, powtórzenie na nowych danych, DVC i kontrola jakości |
+| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v3`, powtórzenie na nowych danych, DVC i kontrola jakości |
 | [params.yaml](params.yaml) | wszystkie ustawienia badania z uzasadnieniem |
 
 Sposób cytowania podaje [CITATION.cff](CITATION.cff). Do obrony pracy kod nie ma licencji.

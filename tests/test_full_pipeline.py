@@ -81,6 +81,14 @@ def test_open_market_link_is_only_an_illusion_of_the_clock(
     assert abs(timing["MXN wzór"] - timing["MXN zmierzone"]) < 0.1
 
 
+def test_usdt_adds_nothing_where_the_ordinary_market_is_open(
+    numbers: dict[str, dict[str, float]],
+) -> None:
+    colombia = numbers["7 Boliwia i P2P"]
+    assert colombia["Kolumbia, R² kursu rynkowego względem AR(1)"] > 0.1
+    assert abs(colombia["Kolumbia, R² USDT ponad kurs rynkowy"]) < 0.1
+
+
 def test_information_from_closed_markets_is_found(result: Path) -> None:
     metrics = pd.read_csv(result / "evaluation" / "metrics.csv")
     ols = metrics[metrics["model"] == "OLS"]
