@@ -8,14 +8,11 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import yaml
+from typer.testing import CliRunner
 
-from fxstable.config import DEFAULT_PARAMS_PATH, PROJECT_ROOT, Settings, load_settings
-from fxstable.features.dataset import FeaturePaths, run_features
-from fxstable.features.hypotheses.build import run_hypotheses
-from fxstable.modeling.experiments import evaluate, save
-from fxstable.preprocessing.pipeline import Paths, run_panel, run_select, run_standardize
-from fxstable.report.build import build_report
-from fxstable.report.inputs import Inputs
+from fxstable.cli import app
+from fxstable.config import DEFAULT_PARAMS_PATH, PROJECT_ROOT, load_settings
 from synthetic_raw import write_raw
 
 pytestmark = pytest.mark.slow
@@ -23,32 +20,38 @@ pytestmark = pytest.mark.slow
 THESIS = PROJECT_ROOT / "reports" / "thesis"
 
 
-def quick_settings() -> Settings:
+def quick_params(path: Path) -> str:
     """Ustawienia pracy z jedną próbą strojenia i rzadką estymacją: test sprawdza drogę danych."""
-    raw = load_settings(DEFAULT_PARAMS_PATH).model_dump()
+    raw = load_settings(DEFAULT_PARAMS_PATH).model_dump(mode="json")
     raw["evaluation"]["workers"] = 4
     for experiment in raw["evaluation"]["experiments"].values():
         experiment["ols_refit_every"] = max(experiment["ols_refit_every"], 6)
         if experiment["tuning"]:
             experiment["tuning"] |= {"trials": 1, "tune_every": 500, "refit_every": 250}
-    return Settings.model_validate(raw)
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return str(path)
 
 
 @pytest.fixture(scope="module")
 def result(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("study")
-    settings = quick_settings()
     write_raw(root / "raw")
-    paths = Paths(root / "raw", root / "silver", root / "reports", settings.sample.raw_asof)
-    for stage in (run_select, run_standardize, run_panel):
-        stage(settings, paths)
-    features = FeaturePaths(root / "silver", root / "gold", root / "reports")
-    run_features(settings, features)
-    run_hypotheses(settings, features)
-    save(evaluate(settings, root / "gold"), root / "evaluation", root / "reports")
-    build_report(
-        Inputs(settings, root / "silver", root / "gold", root / "evaluation"), root / "report"
-    )
+    params = quick_params(root / "params.yaml")
+    folders = {name: str(root / name) for name in ("raw", "silver", "gold", "evaluation", "report")}
+    raw_to_silver = ["--raw-dir", folders["raw"], "--out-dir", folders["silver"]]
+    silver = ["--processed-dir", folders["silver"]]
+    gold = ["--features-dir", folders["gold"]]
+    metrics = ["--reports-dir", str(root / "metrics")]
+    evaluation = ["--evaluation-dir", folders["evaluation"]]
+    for command in (
+        ["preprocess", "all", *raw_to_silver, *metrics],
+        ["features", *silver, *gold, *metrics],
+        ["hypotheses", *silver, *gold, *metrics],
+        ["evaluate", *gold, "--output-dir", folders["evaluation"]],
+        ["report", *silver, *gold, *evaluation, "--output-dir", folders["report"]],
+    ):
+        done = CliRunner().invoke(app, [*command, "--params", params])
+        assert done.exit_code == 0, f"{command[0]}: {done.exception!r}\n{done.output[-2000:]}"
     return root
 
 
