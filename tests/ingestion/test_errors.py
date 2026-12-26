@@ -1,3 +1,6 @@
+import httpx
+import pytest
+
 from fxstable.ingestion.errors import MissingCredentialsError, classify_error, short_message
 
 
@@ -68,3 +71,12 @@ def test_short_message_strips_html_redacts_ip_and_truncates() -> None:
 
 def test_short_message_keeps_short_messages_intact() -> None:
     assert short_message(RuntimeError("boom")) == "RuntimeError: boom"
+
+
+def test_short_message_hides_the_api_key_from_the_address() -> None:
+    request = httpx.Request("GET", "https://example.test/series", params={"api_key": "sekret"})
+    with pytest.raises(httpx.HTTPStatusError) as caught:
+        httpx.Response(400, request=request).raise_for_status()
+    assert "sekret" in str(caught.value)
+    assert "sekret" not in short_message(caught.value)
+    assert "https://example.test/series" in short_message(caught.value)
