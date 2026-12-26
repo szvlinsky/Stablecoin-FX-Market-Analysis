@@ -262,7 +262,15 @@ class Settings(Strict):
                 )
             if currency not in self.ccxt.currencies:
                 raise ValueError(f"preprocess.currencies: {currency} nie ma w ccxt.currencies")
-        feat = self.features
+        refs = (prep.aux.usd_leg, prep.aux.btc, prep.aux.usdc_usdt)
+        unknown = sorted({ref.venue for ref in refs} - set(self.ccxt.venues))
+        if unknown:
+            raise ValueError(f"preprocess.aux wskazuje giełdy spoza ccxt.venues: {unknown}")
+        return self
+
+    @model_validator(mode="after")
+    def _scopes_use_audited_currencies(self) -> Self:
+        feat, prep = self.features, self.preprocess
         outside = sorted(set(feat.currencies) - set(prep.currencies))
         if outside:
             raise ValueError(f"features.scopes: waluty spoza preprocess.currencies: {outside}")
@@ -281,15 +289,15 @@ class Settings(Strict):
             raise ValueError(
                 f"zakresy z currency_rules.apply_to: waluty bez audytu pory notowań: {unaudited}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _split_fits_the_sample(self) -> Self:
         split = self.split
         if split.prospective_start is not None and split.prospective_start <= self.sample.end:
             raise ValueError("split.prospective_start musi być po sample.end (dane nietknięte)")
         if not self.sample.start < split.initial_train_end < split.oos_start <= self.sample.end:
             raise ValueError("split musi mieścić się w oknie sample (start < train < oos <= end)")
-        refs = (prep.aux.usd_leg, prep.aux.btc, prep.aux.usdc_usdt)
-        unknown = sorted({ref.venue for ref in refs} - set(self.ccxt.venues))
-        if unknown:
-            raise ValueError(f"preprocess.aux wskazuje giełdy spoza ccxt.venues: {unknown}")
         return self
 
     def enabled_venues(self) -> dict[str, VenueConfig]:
