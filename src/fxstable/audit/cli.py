@@ -11,7 +11,7 @@ import pandas as pd
 import typer
 
 from fxstable.audit.data_checks import run_data_checks
-from fxstable.audit.fx_timing import audit_currency, audit_fixings, describe, summarize
+from fxstable.audit.fx_timing import audit_currency, describe, summarize
 from fxstable.audit.plots import plot_currency
 from fxstable.config import (
     DEFAULT_FEATURES_DIR,
@@ -20,6 +20,7 @@ from fxstable.config import (
     PROJECT_ROOT,
     load_settings,
 )
+from fxstable.features.timing import audit_fixings
 
 app = typer.Typer(no_args_is_help=True, help="Audyty tabel silver i gold (bez sieci).")
 DEFAULT_OUT = PROJECT_ROOT / "reports" / "audit" / "fx_timing"

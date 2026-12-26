@@ -15,7 +15,7 @@ from fxstable.config import (
     load_settings,
 )
 from fxstable.features.dataset import FeaturePaths, run_features
-from fxstable.features.hypotheses import run_hypotheses
+from fxstable.features.hypotheses.build import run_hypotheses
 
 Params = Annotated[Path, typer.Option(help="Plik konfiguracji")]
 SilverDir = Annotated[Path, typer.Option("--processed-dir", help="Katalog silver")]

@@ -9,7 +9,7 @@ from fxstable.audit import data_checks as dc
 from fxstable.config import Settings
 from fxstable.features import dataset as dataset_module
 from fxstable.features.dataset import build_dataset
-from fxstable.features.hypotheses import TableSpec
+from fxstable.features.hypotheses.specs import TableSpec
 from fxstable.features.settings import FeaturesConfig
 
 START = pd.Timestamp("2025-06-02")
@@ -37,10 +37,10 @@ def test_target_predicate(column: str, expected: bool) -> None:
     assert dc._is_target(column) is expected
 
 
-def test_gold_keys_pass_and_catch_duplicates(gold: pd.DataFrame) -> None:
-    assert dc.check_gold_keys(gold).ok
+def test_gold_rows_pass_and_catch_a_wrong_order(gold: pd.DataFrame) -> None:
+    assert dc.check_gold_rows(gold).ok
     broken = pd.concat([gold, gold.iloc[:1]], ignore_index=True)
-    assert not dc.check_gold_keys(broken).ok
+    assert not dc.check_gold_rows(broken).ok
 
 
 def test_targets_pass_and_catch_a_corrupted_value(gold: pd.DataFrame) -> None:

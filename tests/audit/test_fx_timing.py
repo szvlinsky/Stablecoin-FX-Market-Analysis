@@ -4,6 +4,7 @@ import pytest
 
 from audit_helpers import make_market
 from fxstable.audit import fx_timing as ft
+from fxstable.features.timing import best_offset
 
 
 def test_nominal_snapshots_follow_london_time() -> None:
@@ -24,21 +25,21 @@ def test_price_at_is_nan_when_the_market_is_closed() -> None:
 def test_snapshot_curve_finds_the_true_snapshot_in_winter_and_summer(shift: int) -> None:
     m = make_market(close_shift=shift)  # 160 dni obejmuje zmianę czasu (koniec marca)
     curve = ft.snapshot_curve(m.daily["close"], m.fx["open"])
-    assert ft.best_offset(curve) == shift
+    assert best_offset(curve) == shift
     assert curve["exact_share"].astype(float)[shift] > 0.95
     groups = ft.snapshot_groups(m.daily["close"], m.fx["open"])
-    assert {ft.best_offset(c) for c in groups.values()} == {shift}  # gmt, bst, pon., wt.-pt.
+    assert {best_offset(c) for c in groups.values()} == {shift}  # gmt, bst, pon., wt.-pt.
 
 
 def test_range_convention_finds_the_24h_window() -> None:
     m = make_market(range_shift=0)
     rng = ft.range_convention(m.daily["high"], m.daily["low"], m.fx["high"], m.fx["low"])
-    assert ft.best_offset(rng, "mean_bp") == 0
+    assert best_offset(rng, "mean_bp") == 0
     shifted = make_market(range_shift=-12)
     rng = ft.range_convention(
         shifted.daily["high"], shifted.daily["low"], shifted.fx["high"], shifted.fx["low"]
     )
-    assert ft.best_offset(rng, "mean_bp") == -12
+    assert best_offset(rng, "mean_bp") == -12
 
 
 def test_closures_report_weekend_and_hours_before_the_monday_snapshot() -> None:

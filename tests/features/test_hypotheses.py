@@ -9,10 +9,17 @@ import pandas as pd
 import pytest
 
 from fxstable.config import Settings
-from fxstable.features import hypotheses as hy
 from fxstable.features.dataset import FeaturePaths
+from fxstable.features.hypotheses.build import build_tables, run_hypotheses
+from fxstable.features.hypotheses.clock import clock_panel
+from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.hypotheses.monthly import month_code, monthly_panel
+from fxstable.features.hypotheses.official import official_panel
+from fxstable.features.hypotheses.overnight import local_context, overnight_panel, session_days
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.registry import FeatureError
 from fxstable.features.settings import ClockTest, HypothesesConfig, MonthlyTest
+from fxstable.features.timing import timing_profile
 
 DAY, HOUR = pd.Timedelta(days=1), pd.Timedelta(hours=1)
 CLOCK = ClockTest(currencies=["BRL"], window=21, max_change_pct=5)
@@ -65,27 +72,27 @@ def usdt(days: int = 60, start: str = "2024-01-01", seed: int = 5) -> pd.Series:
 
 def test_monthly_target_starts_after_the_month_of_the_features(monthly: MonthlyTest) -> None:
     rates = make_rates()
-    panel = hy.monthly_panel(rates, 3, monthly)
+    panel = monthly_panel(rates, 3, monthly)
     row = panel[(panel["currency"] == "HIG") & (panel["month"] == month("2021-06"))].iloc[0]
     rate = rates[rates["currency"] == "HIG"].set_index("month")["official_rate"]
     expected = 100 * np.log(float(rate[month("2021-10")]) / float(rate[month("2021-07")]))
     assert np.isclose(row["target"], expected)
-    assert (row["origin"], row["resolved"]) == (hy.month_code("2021-06"), hy.month_code("2021-10"))
+    assert (row["origin"], row["resolved"]) == (month_code("2021-06"), month_code("2021-10"))
 
 
 def test_monthly_features_do_not_change_when_the_future_changes(monthly: MonthlyTest) -> None:
     rates = make_rates()
     changed = rates.copy()
     changed.loc[changed["month"] > month("2022-01"), ["official_rate", "premium_pct"]] *= 3
-    first, second = hy.monthly_panel(rates, 3, monthly), hy.monthly_panel(changed, 3, monthly)
-    past = first["origin"] <= hy.month_code("2022-01")
+    first, second = monthly_panel(rates, 3, monthly), monthly_panel(changed, 3, monthly)
+    past = first["origin"] <= month_code("2022-01")
     columns = first.columns.difference(["target", "devaluation"])
     pd.testing.assert_frame_equal(first.loc[past, columns], second.loc[past, columns])
 
 
 def test_a_missing_month_leaves_a_gap_instead_of_shifting_the_series(monthly: MonthlyTest) -> None:
     rates = make_rates()
-    panel = hy.monthly_panel(rates[rates["month"] != month("2021-06")], 3, monthly)
+    panel = monthly_panel(rates[rates["month"] != month("2021-06")], 3, monthly)
     high = panel[panel["currency"] == "HIG"].set_index("month").isna()
     assert high.loc[month("2021-06"), "log_rate"]
     assert high.loc[month("2021-07"), "momentum_1"]
@@ -93,7 +100,7 @@ def test_a_missing_month_leaves_a_gap_instead_of_shifting_the_series(monthly: Mo
 
 
 def test_groups_use_thresholds_and_keep_unknown_as_missing(monthly: MonthlyTest) -> None:
-    panel = hy.monthly_panel(make_rates(), 3, monthly)
+    panel = monthly_panel(make_rates(), 3, monthly)
     levels = panel.dropna(subset=["premium_level"]).groupby("currency")["premium_level"].unique()
     assert levels["HIG"].tolist() == ["high"] and levels["LOW"].tolist() == ["low"]
     assert panel.loc[panel["premium_median_12"].isna(), "premium_level"].isna().all()
@@ -105,7 +112,7 @@ def test_devaluation_is_counted_only_after_the_next_month(monthly: MonthlyTest) 
     rates = make_rates()
     rates["official_rate"] = 10.0
     rates.loc[rates["month"] >= month("2021-06"), "official_rate"] = 12.0  # skok o 20%
-    panel = hy.monthly_panel(rates, 3, monthly)
+    panel = monthly_panel(rates, 3, monthly)
     event = panel[panel["currency"] == "HIG"].set_index("month")["devaluation"]
     assert event[event == 1].index.tolist() == [month(f"2021-0{number}") for number in (2, 3, 4)]
     assert event.iloc[-4:].isna().all() and event.iloc[:-4].notna().all()
@@ -118,17 +125,17 @@ def test_sessions_are_weekdays_with_a_new_quote() -> None:
     days = pd.date_range("2024-01-04", "2024-01-09")  # czwartek-wtorek
     quotes = pd.Series([1.0, 1.1, 1.2, 1.2, 1.2, 1.3], index=days)
     # poniedziałek powtarza kurs (święto), a sobotnia zmiana to nie sesja
-    assert hy.session_days(quotes).strftime("%m-%d").tolist() == ["01-05", "01-09"]
+    assert session_days(quotes).strftime("%m-%d").tolist() == ["01-05", "01-09"]
 
 
 def test_overnight_features_are_known_before_the_market_opens() -> None:
     prices = usdt()
     days = pd.bdate_range("2024-01-03", "2024-02-20")
     quotes = pd.Series(np.linspace(900, 1100, len(days)), index=days)
-    first = hy.overnight_panel(quotes, prices, days)
+    first = overnight_panel(quotes, prices, days)
     later = prices.copy()
     later[later.index > "2024-02-05 13:00"] *= 2  # 13:00 UTC = 10:00 w Buenos Aires
-    second = hy.overnight_panel(quotes, later, days)
+    second = overnight_panel(quotes, later, days)
     known = first["date"] <= "2024-02-05"
     columns = ["night", "gap", "lag", "nights"]
     pd.testing.assert_frame_equal(first.loc[known, columns], second.loc[known, columns])
@@ -138,7 +145,7 @@ def test_overnight_features_are_known_before_the_market_opens() -> None:
 def test_overnight_move_spans_the_time_when_the_market_is_closed() -> None:
     prices = usdt()
     days = pd.bdate_range("2024-01-04", "2024-01-09")
-    panel = hy.overnight_panel(pd.Series(1000.0, index=days), prices, days).set_index("date")
+    panel = overnight_panel(pd.Series(1000.0, index=days), prices, days).set_index("date")
     friday, monday = pd.Timestamp("2024-01-05"), pd.Timestamp("2024-01-08")
     close, morning = friday.tz_localize("UTC") + 20 * HOUR, monday.tz_localize("UTC") + 13 * HOUR
     expected = 100 * np.log(prices[morning] / prices[close])
@@ -152,7 +159,7 @@ def test_local_context_uses_only_previous_sessions() -> None:
     levels = pd.DataFrame(steps, index=days, columns=["mep", "blue", "official"])
     changed = levels.copy()
     changed.iloc[40:] += 50  # sesja 40 i późniejsze: na zamknięciu 39 jeszcze nieznane
-    first, second = hy.local_context(levels, "mep"), hy.local_context(changed, "mep")
+    first, second = local_context(levels, "mep"), local_context(changed, "mep")
     pd.testing.assert_frame_equal(first.iloc[:41], second.iloc[:41])
     assert not np.allclose(first.iloc[41:46], second.iloc[41:46])
 
@@ -166,7 +173,7 @@ def test_official_rate_forecast_uses_p2p_from_the_previous_morning() -> None:
     official = pd.Series(np.linspace(9.0, 12.0, len(days)), index=days)
     changed = p2p.copy()
     changed[changed.index > "2024-02-09 12:00"] *= 2
-    first, second = hy.official_panel(official, p2p), hy.official_panel(official, changed)
+    first, second = official_panel(official, p2p), official_panel(official, changed)
     known = first["date"] <= "2024-02-10"
     pd.testing.assert_frame_equal(first.loc[known], second.loc[known])
     assert not first.loc[~known, "gap"].equals(second.loc[~known, "gap"])
@@ -194,7 +201,7 @@ def lagged_market(premium_noise: float = 0.1) -> tuple[pd.DataFrame, pd.Series, 
 
 def test_joining_by_date_creates_a_forecast_out_of_the_clock() -> None:
     quotes, daily, prices = lagged_market()
-    panel = hy.clock_panel(quotes, daily, prices, CLOCK).dropna()
+    panel = clock_panel(quotes, daily, prices, CLOCK).dropna()
     by_date = panel["excess_by_date"].corr(panel["target"])
     in_window = panel["excess_in_window"].corr(panel["target"])
     assert by_date > 0.5  # "przewaga", choć USDT tylko powtarza kurs
@@ -207,7 +214,7 @@ def test_clock_panel_marks_suspicious_quotes_and_the_day_before_them() -> None:
     rate[50] *= 1.2  # błędne notowanie: skok i powrót
     rate[80] = rate[79]  # powtórzony kurs
     quotes["rate"] = rate
-    usable = hy.clock_panel(quotes, daily, prices, CLOCK)["usable"]
+    usable = clock_panel(quotes, daily, prices, CLOCK)["usable"]
     assert usable[~usable].index.tolist() == [49, 50, 51, 79, 80]
 
 
@@ -215,7 +222,7 @@ def test_window_price_is_missing_when_there_was_no_trade_near_the_fixing() -> No
     quotes, daily, prices = lagged_market()
     moment = pd.DatetimeIndex(quotes["quoted_to_utc"])[30]
     silent = prices[(prices.index <= moment - 5 * HOUR) | (prices.index > moment)]
-    panel = hy.clock_panel(quotes, daily, silent, CLOCK)
+    panel = clock_panel(quotes, daily, silent, CLOCK)
     assert panel["usdt_in_window"].isna().tolist() == [i == 30 for i in range(len(panel))]
 
 
@@ -223,7 +230,7 @@ def test_timing_profile_finds_the_hour_of_the_quote() -> None:
     prices = usdt(300)
     days = pd.date_range("2024-01-05", "2024-10-01")
     quotes = pd.Series(prices[days.tz_localize("UTC") + 20 * HOUR].to_numpy(), index=days)
-    profile = hy.timing_profile(quotes, prices, range(-24, 48, 4))
+    profile = timing_profile(quotes, prices, range(-24, 48, 4))
     assert profile.idxmax() == 20
     assert profile.max() > 0.999
 
@@ -296,10 +303,10 @@ def silver() -> dict[str, pd.DataFrame]:
 def test_tables_have_unique_keys_and_results_known_after_the_forecast(
     silver: dict[str, pd.DataFrame], cfg: HypothesesConfig
 ) -> None:
-    tables = hy.build_tables(silver, cfg)
-    assert set(tables) == set(hy.TABLES)
+    tables = build_tables(silver, cfg)
+    assert set(tables) == set(TABLES)
     for name, table in tables.items():
-        spec = hy.TABLES[name]
+        spec = TABLES[name]
         assert not table.duplicated(list(spec.keys)).any()
         assert set(spec.outcomes) <= set(table.columns)
         assert not set(spec.columns("B")) & set(spec.outcomes)
@@ -320,8 +327,8 @@ def test_features_of_every_table_ignore_data_that_were_not_yet_available(
         name: table[table["available_at_utc"] <= moment] if "available_at_utc" in table else table
         for name, table in silver.items()
     }
-    full, early = hy.build_tables(silver, cfg), hy.build_tables(known, cfg)
-    for name, spec in hy.TABLES.items():
+    full, early = build_tables(silver, cfg), build_tables(known, cfg)
+    for name, spec in TABLES.items():
         keys = list(spec.keys)
         got = early[name].drop(columns=list(spec.outcomes)).set_index(keys)
         expected = full[name].set_index(keys).loc[got.index, got.columns]
@@ -335,11 +342,11 @@ def test_stage_writes_tables_and_a_report(
     paths = FeaturePaths(tmp_path / "silver", tmp_path / "gold", tmp_path / "reports")
     paths.processed_dir.mkdir()
     with pytest.raises(FeatureError, match="brak tabel silver"):
-        hy.run_hypotheses(make_settings(), paths)
+        run_hypotheses(make_settings(), paths)
     for name, table in silver.items():
         table.to_parquet(paths.processed_dir / f"{name}.parquet", index=False)
-    report = hy.run_hypotheses(make_settings(), paths)
-    assert {path.stem for path in paths.hypothesis("clock").parent.iterdir()} == set(hy.TABLES)
+    report = run_hypotheses(make_settings(), paths)
+    assert {path.stem for path in paths.hypothesis("clock").parent.iterdir()} == set(TABLES)
     saved = (paths.reports_dir / "hypotheses.json").read_bytes()
     assert json.loads(saved) == report and b"\r" not in saved
     assert set(report["monthly"]["groups"]) == {"3/closed", "3/brak", "6/closed", "6/brak"}
@@ -347,6 +354,6 @@ def test_stage_writes_tables_and_a_report(
 
 def test_missing_venue_or_candles_fail_with_a_hint(silver: dict[str, pd.DataFrame]) -> None:
     with pytest.raises(FeatureError, match="brak giełdy głównej"):
-        hy.usdt_prices(silver, "TRY", "crypto_hourly")
+        usdt_prices(silver, "TRY", "crypto_hourly")
     with pytest.raises(FeatureError, match="brak świec beta USDT/BRL"):
-        hy.usdt_prices(silver, "BRL", "crypto_hourly", venue="beta")
+        usdt_prices(silver, "BRL", "crypto_hourly", venue="beta")

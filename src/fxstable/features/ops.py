@@ -11,6 +11,11 @@ def safe_log(series: pd.Series) -> pd.Series:
     return pd.Series(np.log(series.where(series > 0)), index=series.index)
 
 
+def pct_log(series: pd.Series) -> pd.Series:
+    """100 * ln: różnice takich poziomów to zmiany i premie w procentach."""
+    return pd.Series(100 * np.log(series.where(series > 0)), index=series.index)
+
+
 def excess(series: pd.Series, window: int, min_periods: int = 10) -> pd.Series:
     """Odchylenie od średniej z `window` poprzednich wartości: usuwa stały poziom premii."""
     return series - series.shift(1).rolling(window, min_periods=min_periods).mean()
@@ -48,3 +53,13 @@ def median_known_between(
         for i, j in zip(first, after, strict=True)
     ]
     return pd.Series(typical, index=end).where(after > first, known_at(values, end, max_age))
+
+
+def winsorize(series: pd.Series) -> pd.Series:
+    return series.clip(lower=float(series.quantile(0.01)), upper=float(series.quantile(0.99)))
+
+
+def noise_stats(daily: pd.Series, five_day: pd.Series) -> dict[str, float]:
+    """AR(1) zwrotów dziennych i VR(5) (winsoryzowane 1%); AR(1) < 0 i VR < 1 oznaczają szum."""
+    r1, r5 = winsorize(daily.dropna()), winsorize(five_day.dropna())
+    return {"ar1": float(r1.autocorr(1)), "vr5": float(r5.var() / (5 * r1.var()))}

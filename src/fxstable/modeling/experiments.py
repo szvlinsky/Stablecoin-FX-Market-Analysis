@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from fxstable.config import Settings
-from fxstable.features.hypotheses import TABLES
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.registry import FeatureError
 from fxstable.modeling.data import FeatureSet, Kind, load_featureset
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast, score

@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from fxstable.config import Settings
-from fxstable.features.hypotheses import read_silver
+from fxstable.features.hypotheses.inputs import read_silver
 from fxstable.features.registry import FeatureError
 from fxstable.modeling.data import FeatureSet, load_featureset
 from fxstable.modeling.settings import ExperimentConfig, ExperimentName
