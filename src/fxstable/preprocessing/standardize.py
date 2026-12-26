@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 import pandas as pd
 
-from fxstable.preprocessing.schemas import conform, empty
+from fxstable.preprocessing.schemas import CRYPTO_DAILY, FX_DAILY, REFERENCE_DAILY
 from fxstable.preprocessing.venues import HISTORY_CAP_DAYS, UNVERIFIED_VOLUME_VENUES
 
 if TYPE_CHECKING:
@@ -70,7 +70,7 @@ def standardize_crypto(
     cutoff = pd.Timestamp(last_day, tz="UTC") - pd.Timedelta(days=stale_days)
     ended = group["date"].transform("max") < cutoff
     df["delisted"] = inactive | ended
-    return conform(df, "crypto_daily")
+    return CRYPTO_DAILY.conform(df)
 
 
 def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
@@ -103,7 +103,7 @@ def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
     snapshot = df["date"].dt.tz_localize("UTC")
     df["snapshot_utc"] = snapshot.astype(NS_UTC)
     df["available_at_utc"] = df["available_at_utc"].astype(NS_UTC)
-    return conform(df, "fx_daily")
+    return FX_DAILY.conform(df)
 
 
 def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig) -> pd.DataFrame:
@@ -158,7 +158,7 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
         add("argentina", argentina["series"], argentina["date"], argentina["value"],
             argentina["available_at_utc"])  # fmt: skip
     if not parts:
-        return empty("reference_daily")
+        return REFERENCE_DAILY.empty()
 
     # brak wartości to nie obserwacja: as-of ma sięgnąć po ostatnią znaną (BIS: NaN w weekendy)
     ref = pd.concat(parts, ignore_index=True).dropna(subset=["value"])
@@ -170,4 +170,4 @@ def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig
     ref["nonpositive"] = ~(ref["value"] > 0)
     ret = _log_return(ref["value"], keys)
     ref["jump"] = (ref["source"] == "yahoo_market") & (ret.abs() > flags.jump_log.market)
-    return conform(ref, "reference_daily")
+    return REFERENCE_DAILY.conform(ref)

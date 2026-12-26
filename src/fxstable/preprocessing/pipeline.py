@@ -11,11 +11,27 @@ from typing import Any
 import pandas as pd
 
 from fxstable.config import Settings
+from fxstable.contracts import ContractError, Table
 from fxstable.preprocessing import hypothesis_tables
 from fxstable.preprocessing.candles import utc_daily
 from fxstable.preprocessing.panel import age_limit, build_currency_panel
 from fxstable.preprocessing.rawview import has_dataset, read_latest
-from fxstable.preprocessing.schemas import conform
+from fxstable.preprocessing.schemas import (
+    CRYPTO_DAILY,
+    CRYPTO_HOURLY,
+    FX_DAILY,
+    FX_HOURLY,
+    MONTHLY_RATES,
+    OFFICIAL_FIXINGS,
+    P2P_ADS,
+    P2P_PRICES,
+    P2P_VENUES,
+    PANEL_DAILY,
+    REFERENCE_DAILY,
+    SERIES_CANDIDATES,
+    SERIES_SELECTION,
+    SERIES_STATS,
+)
 from fxstable.preprocessing.selection import choose_series, evaluate_candidates, picks_for
 from fxstable.preprocessing.series_stats import compute_series_stats, daily_premiums, in_window
 from fxstable.preprocessing.standardize import (
@@ -23,24 +39,7 @@ from fxstable.preprocessing.standardize import (
     standardize_fx,
     standardize_reference,
 )
-from fxstable.preprocessing.validate import (
-    PreprocessingError,
-    check_order,
-    check_unique,
-    check_utc,
-    panel_violations,
-    raise_on,
-)
-
-# Kolejność chwil w wierszu: wartość nie może być dostępna, zanim powstała
-MOMENTS: dict[str, list[str]] = {
-    "crypto_daily": ["open_time_utc", "available_at_utc"],
-    "fx_daily": ["snapshot_utc", "available_at_utc"],
-    "crypto_hourly": ["open_time_utc", "available_at_utc"],
-    "fx_hourly": ["open_time_utc", "available_at_utc"],
-    "official_fixings": ["quoted_from_utc", "quoted_to_utc", "available_at_utc"],
-    "p2p_prices": ["time_utc", "available_at_utc"],
-}
+from fxstable.preprocessing.validate import PreprocessingError, panel_violations
 
 REFERENCE_DATASETS = (
     "yahoo_market",
@@ -53,20 +52,6 @@ REFERENCE_DATASETS = (
 )
 
 
-TABLE_KEYS: dict[str, list[str]] = {
-    "crypto_daily": ["venue", "symbol", "open_time_utc"],
-    "fx_daily": ["pair", "date"],
-    "reference_daily": ["name", "date"],
-    "crypto_hourly": ["venue", "symbol", "open_time_utc"],
-    "fx_hourly": ["pair", "open_time_utc"],
-    "official_fixings": ["source", "currency", "date"],
-    "monthly_rates": ["currency", "month"],
-    "p2p_prices": ["platform", "fiat", "time_utc"],
-    "p2p_ads": ["fiat", "side", "time_utc", "rank"],
-    "p2p_venues": ["fiat", "venue", "time_utc"],
-}
-
-
 @dataclass(frozen=True)
 class Paths:
     raw_dir: Path
@@ -77,10 +62,8 @@ class Paths:
     def table(self, name: str) -> Path:
         return self.out_dir / f"{name}.parquet"
 
-
-def _write_table(frame: pd.DataFrame, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    frame.to_parquet(path, index=False)
+    def write(self, table: Table, frame: pd.DataFrame) -> None:
+        table.write(frame, self.table(table.name))
 
 
 def _json_default(value: Any) -> Any:
@@ -124,9 +107,9 @@ def run_select(settings: Settings, paths: Paths) -> dict[str, Any]:
     candidates = evaluate_candidates(stats, cfg.selection, premiums)
     chosen = choose_series(candidates, cfg.currencies, cfg.selection)
 
-    _write_table(conform(stats, "series_stats"), paths.table("series_stats"))
-    _write_table(candidates, paths.table("series_candidates"))
-    _write_table(conform(chosen, "series_selection"), paths.table("series_selection"))
+    paths.write(SERIES_STATS, SERIES_STATS.conform(stats))
+    paths.write(SERIES_CANDIDATES, SERIES_CANDIDATES.conform(candidates))
+    paths.write(SERIES_SELECTION, SERIES_SELECTION.conform(chosen))
 
     pool = candidates[candidates["stablecoin"] == cfg.selection.stablecoin]
     rejected = pool[~pool["qualifies"] & pool["currency"].isin(cfg.currencies)]
@@ -170,28 +153,23 @@ def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
     reference = standardize_reference(frames, cfg.flags)
     openness = read_latest(paths.raw_dir, "kaopen", paths.asof)
     tables = {
-        "crypto_daily": crypto,
-        "fx_daily": fx,
-        "reference_daily": reference,
-        "crypto_hourly": hypothesis_tables.crypto_hourly(all_candles),
-        "fx_hourly": hypothesis_tables.fx_hourly(raw("yahoo_fx_hourly", "open_time_utc")),
-        "official_fixings": hypothesis_tables.official_fixings(raw("official_fixings", "date")),
-        "monthly_rates": hypothesis_tables.monthly_rates(raw("imf_cper", "month"), openness),
-        "p2p_prices": hypothesis_tables.p2p_prices(raw("p2p_prices", "time_utc")),
-        "p2p_ads": hypothesis_tables.snapshot(raw("p2p_ads", "time_utc"), "p2p_ads"),
-        "p2p_venues": hypothesis_tables.snapshot(raw("p2p_venues", "time_utc"), "p2p_venues"),
+        CRYPTO_DAILY: crypto,
+        FX_DAILY: fx,
+        REFERENCE_DAILY: reference,
+        CRYPTO_HOURLY: hypothesis_tables.crypto_hourly(all_candles),
+        FX_HOURLY: hypothesis_tables.fx_hourly(raw("yahoo_fx_hourly", "open_time_utc")),
+        OFFICIAL_FIXINGS: hypothesis_tables.official_fixings(raw("official_fixings", "date")),
+        MONTHLY_RATES: hypothesis_tables.monthly_rates(raw("imf_cper", "month"), openness),
+        P2P_PRICES: hypothesis_tables.p2p_prices(raw("p2p_prices", "time_utc")),
+        P2P_ADS: hypothesis_tables.snapshot(raw("p2p_ads", "time_utc"), P2P_ADS),
+        P2P_VENUES: hypothesis_tables.snapshot(raw("p2p_venues", "time_utc"), P2P_VENUES),
     }
-
-    violations: list[str] = []
-    for name, table in tables.items():
-        violations += check_unique(table, TABLE_KEYS[name], name)
-        if not table.empty:
-            stamps = [str(column) for column in table if str(column).endswith("_utc")]
-            violations += check_utc(table, stamps, name)
-            violations += check_order(table, MOMENTS.get(name, []), name)
-    raise_on(violations)
-    for name, table in tables.items():
-        _write_table(table, paths.table(name))
+    # Najpierw wszystkie kontrole, potem zapis: błąd jednej tabeli nie zostawia połowy nowych
+    violations = [text for table, frame in tables.items() for text in table.violations(frame)]
+    if violations:
+        raise ContractError("; ".join(violations))
+    for table, frame in tables.items():
+        paths.write(table, frame)
 
     by_series = crypto.groupby(["venue", "symbol"]).agg(
         n=("close", "size"),
@@ -217,7 +195,7 @@ def run_standardize(settings: Settings, paths: Paths) -> dict[str, Any]:
             if not reference.empty
             else {}
         ),
-        "rows": {name: len(table) for name, table in tables.items()},
+        "rows": {table.name: len(frame) for table, frame in tables.items()},
         "violations": violations,
     }
     _write_report(report, paths, "standardize", settings)
@@ -266,7 +244,7 @@ def run_panel(settings: Settings, paths: Paths) -> dict[str, Any]:
     broken = {key: count for key, count in violations.items() if count}
     if broken:
         raise PreprocessingError(f"naruszone niezmienniki panelu: {broken}")
-    _write_table(panel, paths.table("panel_daily"))
+    paths.write(PANEL_DAILY, panel)
 
     in_sample = panel[panel["date"] >= pd.Timestamp(sample.start)]
     ages = in_sample.filter(like="_age_d")

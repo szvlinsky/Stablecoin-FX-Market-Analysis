@@ -1,20 +1,19 @@
 import pandas as pd
 import pytest
 
+from fxstable.contracts import Table
 from fxstable.preprocessing import hypothesis_tables as ht
-from fxstable.preprocessing.pipeline import MOMENTS, TABLE_KEYS
-from fxstable.preprocessing.schemas import SCHEMAS
-from fxstable.preprocessing.validate import check_order, check_unique
+from fxstable.preprocessing.schemas import (
+    CRYPTO_HOURLY,
+    FX_HOURLY,
+    MONTHLY_RATES,
+    OFFICIAL_FIXINGS,
+    P2P_PRICES,
+)
 
 
 def utc(text: str) -> pd.Timestamp:
     return pd.Timestamp(text, tz="UTC")
-
-
-def assert_contract(table: pd.DataFrame, name: str) -> None:
-    assert list(table.columns) == list(SCHEMAS[name])
-    assert check_unique(table, TABLE_KEYS[name], name) == []
-    assert check_order(table, MOMENTS.get(name, []), name) == []
 
 
 def test_hourly_tables_keep_only_hours_with_a_positive_price() -> None:
@@ -30,8 +29,8 @@ def test_hourly_tables_keep_only_hours_with_a_positive_price() -> None:
     crypto, fx = ht.crypto_hourly(bars), ht.fx_hourly(bars)
     assert crypto["close"].tolist() == [30.0]
     assert fx["close"].tolist() == [30.0, 31.0]
-    assert_contract(crypto, "crypto_hourly")
-    assert_contract(fx, "fx_hourly")
+    assert CRYPTO_HOURLY.violations(crypto) == []
+    assert FX_HOURLY.violations(fx) == []
 
 
 def test_euro_fixings_become_dollar_rates_of_the_same_moment() -> None:
@@ -50,7 +49,7 @@ def test_euro_fixings_become_dollar_rates_of_the_same_moment() -> None:
     assert table[["source", "currency", "rate"]].values.tolist() == [
         ["ecb", "TRY", 40.0], ["nbp", "PLN", 3.6],
     ]  # fmt: skip
-    assert_contract(table, "official_fixings")
+    assert OFFICIAL_FIXINGS.violations(table) == []
 
 
 def test_openness_comes_from_the_previous_year_and_unknown_stays_missing() -> None:
@@ -97,20 +96,22 @@ def test_p2p_price_joins_both_sides_of_one_snapshot_only() -> None:
     # cena powstaje z obu stron, więc jest znana dopiero po zebraniu późniejszej
     assert pairs["available_at_utc"].tolist() == [utc("2026-01-05 10:05")]
     assert table.loc[table["platform"] == "yadio", "mid"].tolist() == [9.8]
-    assert_contract(table, "p2p_prices")
+    assert P2P_PRICES.violations(table) == []
 
 
 @pytest.mark.parametrize(
-    ("build", "name"),
+    ("build", "contract"),
     [
-        (ht.crypto_hourly, "crypto_hourly"),
-        (ht.fx_hourly, "fx_hourly"),
-        (ht.official_fixings, "official_fixings"),
-        (lambda raw: ht.monthly_rates(raw, raw), "monthly_rates"),
-        (ht.p2p_prices, "p2p_prices"),
+        (ht.crypto_hourly, CRYPTO_HOURLY),
+        (ht.fx_hourly, FX_HOURLY),
+        (ht.official_fixings, OFFICIAL_FIXINGS),
+        (lambda raw: ht.monthly_rates(raw, raw), MONTHLY_RATES),
+        (ht.p2p_prices, P2P_PRICES),
     ],
 )
-def test_missing_raw_data_give_an_empty_table_with_the_contract(build, name: str) -> None:  # type: ignore[no-untyped-def]
+def test_missing_raw_data_give_an_empty_table_with_the_contract(  # type: ignore[no-untyped-def]
+    build, contract: Table
+) -> None:
     table = build(pd.DataFrame())
     assert table.empty
-    assert_contract(table, name)
+    assert contract.violations(table) == []

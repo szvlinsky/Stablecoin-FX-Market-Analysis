@@ -9,15 +9,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from fxstable.preprocessing.schemas import SERIES_SELECTION
 from fxstable.preprocessing.validate import PreprocessingError
 
 if TYPE_CHECKING:
     from fxstable.preprocessing.settings import SelectionConfig
-
-SELECTION_COLUMNS = [
-    "currency", "role", "venue", "symbol", "vol_median", "first_day", "last_day", "source",
-]  # fmt: skip
-
 
 SeriesKey = tuple[str, str]  # (giełda, symbol)
 
@@ -161,4 +157,4 @@ def choose_series(
                     "source": source,
                 }
             )
-    return pd.DataFrame(rows, columns=SELECTION_COLUMNS)
+    return pd.DataFrame(rows, columns=list(SERIES_SELECTION.columns))

@@ -11,10 +11,13 @@ import numpy as np
 import pandas as pd
 
 from fxstable.config import Settings
+from fxstable.contracts import Table
 from fxstable.features.groups import PARALLEL_RATES
 from fxstable.features.registry import FeatureError, GroupSpec, registered, resolve
 from fxstable.features.settings import FeaturesConfig
 from fxstable.features.targets import add_targets
+
+DATASET = Table("dataset", key=("currency", "date"))  # kolumny zależą od `features.groups`
 
 ColumnsByGroup = dict[str, list[str]]
 
@@ -170,8 +173,7 @@ def run_features(settings: Settings, paths: FeaturePaths) -> dict[str, Any]:
     panel["date"] = pd.to_datetime(panel["date"])
     cfg = settings.features
     data, dictionary, infinite = build_dataset(panel, cfg, pd.Timestamp(settings.sample.start))
-    paths.features_dir.mkdir(parents=True, exist_ok=True)
-    data.to_parquet(paths.dataset, index=False)
+    DATASET.write(data, paths.dataset)
     dictionary.to_csv(paths.dictionary, index=False, lineterminator="\n")
     report = build_report(data, dictionary, cfg, infinite)
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
