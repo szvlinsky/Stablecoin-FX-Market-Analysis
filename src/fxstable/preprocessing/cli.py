@@ -79,7 +79,7 @@ def panel(
     """Panel dzienny as-of (wejście do warstwy gold)."""
     settings, paths = _load(params, raw_dir, out_dir, reports_dir, None)
     report = run_panel(settings, paths)
-    log.info("wiersze: %d; pominięte: %s", report["rows"], report["skipped"])
+    log.info("wiersze: %s; pominięte: %s", report["rows"], report["skipped"])
 
 
 @app.command("all")
