@@ -71,6 +71,7 @@ FEATURES = {
     "spread_blue": "odchylenie blue od MEP",
     "spread_official": "odchylenie oficjalnego od MEP",
 }
+REGION = {"BRL": "night_brl", "MXN": "night_mxn"}  # nocne ruchy USDT w walutach regionu
 OPEN_MARKETS = ("BRL", "MXN", "PLN", "ZAR", "KRW", "IDR", "TRY")
 
 
@@ -422,6 +423,59 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     out.quote(SECTION, {"najlepsze sesje z opisanym zdarzeniem": ((events != "–").sum(), 0)})
 
 
+def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
+    """Czy USDT/ARS wnosi więcej niż nocny ruch dolara w Brazylii i Meksyku (te same godziny)."""
+    cfg = data.settings.hypotheses.overnight
+    rows = []
+    for rate in RATES:
+        panel = overnight_panel(market.quotes[rate], market.prices, market.sessions)
+        days = pd.DatetimeIndex(panel["date"]).tz_localize("UTC")
+        close, morning = (
+            days[:-1] + cfg.close_hour_utc * HOUR,
+            days[1:] + cfg.origin_hour_utc * HOUR,
+        )
+        for currency, name in REGION.items():
+            prices = usdt_prices(data.silver, currency, "crypto_hourly")
+            before, after = (known_at(prices, at, 4 * HOUR).to_numpy() for at in (close, morning))
+            panel[name] = np.r_[np.nan, 100 * np.log(after / before)]
+        panel = panel.dropna(subset=["target", *THREE, *REGION.values()]).reset_index(drop=True)
+        for label, base in {
+            "ostatnia zmiana kursu": ["lag"],
+            "ostatnia zmiana kursu oraz BRL i MXN": ["lag", *REGION.values()],
+        }.items():
+            first, second = (
+                recursive_forecast(
+                    panel, "target", names, LinearRegression, start=RESTART, min_train=100
+                )
+                for names in (base, [*base, "night", "gap"])
+            )
+            test = panel["origin"] >= market.start
+            y, dates = panel.loc[test, "target"], panel.loc[test, "origin"]
+            first, second = first[test], second[test]
+            rows.append(
+                {
+                    "Kurs": rate,
+                    "Zmienne modelu A": label,
+                    "R² A": r2_oos(y, 0 * y, first),
+                    "R² B": r2_oos(y, 0 * y, second),
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, 1)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, 0)[1],
+                    "Sesje": len(y),
+                }
+            )
+    table = pd.DataFrame(rows)
+    out.table("6_8_kontrola_regionu", table, digits={"p DM (B a A)": 3, "p CW (B a A)": 3})
+    controlled = table[table["Zmienne modelu A"].str.contains("BRL")].set_index("Kurs")
+    out.quote(
+        SECTION,
+        {
+            f"{rate}, z BRL i MXN, {name}": (controlled.loc[rate, name], 3 if "p " in name else 2)
+            for rate in RATES
+            for name in ("R² A", "R² B", "p DM (B a A)", "p CW (B a A)")
+        },
+    )
+
+
 def _who_adjusts(market: Market, out: Output) -> None:
     """Czy lukę między USDT a kursem lokalnym zamyka następna zmiana kursu, czy USDT."""
     level = market.daily.apply(lambda prices: 100 * np.log(prices))
@@ -561,5 +615,6 @@ def build(data: Inputs, out: Output) -> None:
     _main_results(data, market, out)
     _hour_of_forecast(market, out)
     _when_it_helps(data, market, out)
+    _beyond_the_region(data, market, out)
     _who_adjusts(market, out)
     _open_markets(data, out)
