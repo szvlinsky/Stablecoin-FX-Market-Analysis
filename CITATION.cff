@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "Jeśli korzystasz z tego kodu, zacytuj go w ten sposób."
+type: software
+title: Stablecoin FX Market Analysis
+abstract: >-
+  Odtwarzalny potok danych i ocena prognoz do pracy magisterskiej o informacji, jaką cena
+  stablecoina niesie o kursach walut rynków wschodzących.
+authors:
+  - family-names: Szyliński
+    given-names: Wiktor
+repository-code: https://github.com/szvlinsky/Stablecoin-FX-Market-Analysis
+version: thesis-v1
+date-released: "2026-12-25"
