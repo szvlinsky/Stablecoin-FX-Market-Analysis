@@ -136,7 +136,7 @@ wyłączone. Biblioteka jest w osobnej grupie `tracking`, bo dodaje około 30 pa
 | Adapter i plan | każde źródło zwraca listę zadań `Job`, a wspólny wykonawca je pobiera, ponawia i zapisuje | [sources](src/fxstable/ingestion/sources), [runner.py](src/fxstable/ingestion/runner.py) |
 | Wstrzykiwanie zależności | funkcje pobierające dostają klienta HTTP, więc testy nie potrzebują sieci | [sources](src/fxstable/ingestion/sources) |
 | Rejestr | grupa cech to funkcja z dekoratorem `@feature_group`; konfiguracja wybiera ją po nazwie | [registry.py](src/fxstable/features/registry.py) |
-| Kontrakty danych | tabela silver, która nie spełnia schematu, zatrzymuje potok | [schemas.py](src/fxstable/preprocessing/schemas.py) |
+| Kontrakty danych | kolumny, klucz i kolejność chwil każdej tabeli sprawdza jej zapis; naruszenie zatrzymuje potok | [contracts.py](src/fxstable/contracts.py), [schemas.py](src/fxstable/preprocessing/schemas.py) |
 | Strategia | te same bloki testowe z Optuną albo ze stałymi parametrami; modele wymienne przez `SPACES` | [tuning.py](src/fxstable/modeling/tuning.py), [models.py](src/fxstable/modeling/models.py) |
 | Funkcyjny rdzeń, zapis na brzegu | obliczenia to czyste funkcje na ramkach danych, a pliki obsługują komendy | [experiments.py](src/fxstable/modeling/experiments.py), [evaluation.py](src/fxstable/modeling/evaluation.py) |
 
@@ -147,11 +147,11 @@ rozszerzane okno uczenia, strojenie zagnieżdżone, korekta Holma na liczbę por
 
 | Zasada | Gdzie | Co ją sprawdza |
 |---|---|---|
-| Każda wartość ma chwilę, od której jest znana (`available_at_utc`), ustaloną z kalendarza publikacji źródła. | [ingestion/sources](src/fxstable/ingestion/sources) | Kontrakt silver: wartość nie może być dostępna, zanim powstała ([validate.py](src/fxstable/preprocessing/validate.py)). |
+| Każda wartość ma chwilę, od której jest znana (`available_at_utc`), ustaloną z kalendarza publikacji źródła. | [ingestion/sources](src/fxstable/ingestion/sources) | Kontrakt silver: wartość nie może być dostępna, zanim powstała ([contracts.py](src/fxstable/contracts.py)). |
 | Panel zawiera tylko to, co było znane o 00:00 UTC dnia decyzji. | [panel.py](src/fxstable/preprocessing/panel.py) | `audit data`: obcięcie danych w dniu T nie zmienia żadnej wartości z dni do T. |
 | Cena USDT i kurs pochodzą z tej samej chwili. Dobę UTC giełd o innej dobie składamy ze świec godzinowych. | [candles.py](src/fxstable/preprocessing/candles.py) | `audit data` i `audit fx-timing`. |
-| Model B to model A i wyłącznie cechy stablecoinów. | [groups.py](src/fxstable/features/groups.py), [hypotheses.py](src/fxstable/features/hypotheses.py) | Testy w [tests/features](tests/features). |
-| Wybór giełd i walut nie zna okresu testowego (statystyki kończą się na `split.initial_train_end`). | [selection.py](src/fxstable/preprocessing/selection.py), [scope.py](src/fxstable/modeling/scope.py) | Testy i kryteria walut w `audit data`. |
+| Model B to model A i wyłącznie cechy stablecoinów. | [groups.py](src/fxstable/features/groups.py), [hypotheses](src/fxstable/features/hypotheses) | Testy w [tests/features](tests/features). |
+| Wybór giełd i walut nie zna okresu testowego (statystyki kończą się na `split.initial_train_end`). | [selection.py](src/fxstable/preprocessing/selection.py), [scope.py](src/fxstable/audit/scope.py) | Testy i kryteria walut w `audit data`. |
 | Model w chwili t uczy się tylko na wynikach znanych do t. Strojenie używa tej samej ścieżki co ocena. | [evaluation.py](src/fxstable/modeling/evaluation.py), [tuning.py](src/fxstable/modeling/tuning.py) | Testy w [tests/modeling](tests/modeling). |
 | Silver i gold kończą się na `sample.end`. Późniejsze dane czekają na jeden test końcowy (patrz „Podział czasu”). | [pipeline.py](src/fxstable/preprocessing/pipeline.py) | `audit data`. |
 
@@ -169,7 +169,7 @@ a DVC śledzi, od których zależy dany etap.
 | H4: kurs ustalany urzędowo | `hypotheses/official` | dzień | Czy poranna cena P2P zapowiada kurs banku centralnego Boliwii na następny dzień? |
 
 Klucze, kolumny znające przyszłość oraz cechy modeli A i B każdej tabeli `hypotheses/` opisuje słownik `TABLES`
-w [hypotheses.py](src/fxstable/features/hypotheses.py). Cechy panelu dziennego opisuje `data/features/dictionary.csv`.
+w [hypotheses](src/fxstable/features/hypotheses). Cechy panelu dziennego opisuje `data/features/dictionary.csv`.
 
 ## Eksperyment w kilku liniach
 
@@ -180,7 +180,7 @@ liczy prognozy rekurencyjne dla wszystkich:
 import pandas as pd
 
 from fxstable.config import DEFAULT_FEATURES_DIR
-from fxstable.features.hypotheses import TABLES
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.modeling.evaluation import recursive_forecast, score
 from fxstable.modeling.models import linear
 
@@ -199,7 +199,7 @@ W panelu dziennym te same kolumny daje `load_featureset(...).task_frame(horizon)
 
 | Chcę dodać | Co zrobić |
 |---|---|
-| źródło danych | moduł w `ingestion/sources/`, zbiór w `ingestion/datasets.py`, plan w `ingestion/plans.py`, wpis w `params.yaml` |
+| źródło danych | moduł w `ingestion/sources/`, zbiór w `ingestion/datasets.py`, wpis w rejestrze `SOURCES` (`ingestion/plans.py`), wpis w `params.yaml` |
 | cechę dzienną | funkcja z `@feature_group` w `features/groups.py` i nazwa grupy w `features.groups` |
 | model | funkcja z interfejsem scikit-learn w `modeling/models.py` |
 
