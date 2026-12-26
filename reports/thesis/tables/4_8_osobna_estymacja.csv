@@ -1,0 +1,7 @@
+﻿Rachunek kapitałowy;Horyzont (mies.);R² model A;R² model B;p DM (B a A);p CW (B a A);Obserwacje
+zamknięty;3;0,09;0,25;0,034;0,004;939
+zamknięty;6;0,14;0,36;0,032;0,003;876
+zamknięty;12;0,12;0,41;0,050;0,002;717
+otwarty;3;−0,03;−0,01;0,250;0,013;1 213
+otwarty;6;−0,07;−0,04;0,343;0,040;1 119
+otwarty;12;−0,12;−0,09;0,139;0,001;945

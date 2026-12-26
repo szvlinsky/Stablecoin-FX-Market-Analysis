@@ -72,7 +72,7 @@ uv run pytest --no-cov tests/test_full_pipeline.py
 | [Architektura](docs/architecture.md) | wzorce, zasady, których pilnuje kod, układ kodu i sposób rozbudowy |
 | [Dane](docs/data.md) | źródła, chwila dostępności, tabele gold, podział czasu i ograniczenia |
 | [Ocena prognoz](docs/evaluation.md) | testy, Optuna, MLflow i własny eksperyment |
-| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v1`, powtórzenie na nowych danych, DVC i kontrola jakości |
+| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v2`, powtórzenie na nowych danych, DVC i kontrola jakości |
 | [params.yaml](params.yaml) | wszystkie ustawienia badania z uzasadnieniem |
 
 Sposób cytowania podaje [CITATION.cff](CITATION.cff). Do obrony pracy kod nie ma licencji.

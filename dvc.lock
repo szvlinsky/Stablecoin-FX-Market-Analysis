@@ -726,8 +726,8 @@ stages:
       size: 6896
     - path: src/fxstable/modeling/evaluation.py
       hash: md5
-      md5: 53df52e0c8bbe54af97143518a641f4a
-      size: 8015
+      md5: af53bc5a8bf1c31b0f314f4060593cc6
+      size: 10228
     - path: src/fxstable/modeling/experiments.py
       hash: md5
       md5: a051cd90795380f3e933f7806f6b6448
@@ -870,13 +870,13 @@ stages:
       nfiles: 17
     - path: src/fxstable/modeling
       hash: md5
-      md5: 93e4e292c6c058d6f0b0b615f139e925.dir
-      size: 52790
+      md5: ca73b4f069224fc3a70ba36a670b580e.dir
+      size: 55003
       nfiles: 10
     - path: src/fxstable/report
       hash: md5
-      md5: 568122729255dcd0b3215c8e2311d3ee.dir
-      size: 115232
+      md5: 37bad63da46284584b4fb31b77f73e3b.dir
+      size: 124291
       nfiles: 14
     - path: src/fxstable/viz
       hash: md5
@@ -1027,10 +1027,10 @@ stages:
       nfiles: 66
     - path: reports/thesis/numbers.json
       hash: md5
-      md5: ab844bbfc94f0793f0f590afc45e33ac
-      size: 10368
+      md5: db940f48cd06bbf4f2d1488d091a5570
+      size: 14408
     - path: reports/thesis/tables
       hash: md5
-      md5: e3fd80897d803df0451ae6cb1a3ceb13.dir
-      size: 16077
-      nfiles: 35
+      md5: cd5e104f81e4128cf6b0247639622f50.dir
+      size: 17930
+      nfiles: 39
