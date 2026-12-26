@@ -1,3 +1,5 @@
+import logging
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -39,6 +41,15 @@ def test_incomplete_ingest_ends_with_an_error_code_but_keeps_the_manifest(
     result = CliRunner().invoke(app, ["ingest", "fred", "--raw-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert len(list((tmp_path / "_runs").glob("*.json"))) == 1
+    assert "ERROR   fxstable.cli: " in result.stderr
+
+
+def test_log_goes_to_stderr_with_the_time_of_the_command() -> None:
+    result = CliRunner().invoke(app, ["catalog", "--raw-dir", "does-not-exist-fxstable"])
+    assert result.stdout == ""
+    assert re.search(r"^\d{4}-\d\d-\d\dT[\d:]{8}Z INFO .* catalog: \d+\.\d s$", result.stderr, re.M)
+    # httpx na INFO wypisałby adresy z kluczami API
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
 
 
 def test_ingest_help_mentions_sources() -> None:

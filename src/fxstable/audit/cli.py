@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -21,6 +22,8 @@ from fxstable.config import (
     load_settings,
 )
 from fxstable.features.timing import audit_fixings
+
+log = logging.getLogger(__name__)
 
 app = typer.Typer(no_args_is_help=True, help="Audyty tabel silver i gold (bez sieci).")
 DEFAULT_OUT = PROJECT_ROOT / "reports" / "audit" / "fx_timing"
@@ -79,7 +82,7 @@ def fx_timing(
             result = audit_currency(daily, hourly, crypto_hourly)
         except Exception as exc:  # jedna waluta nie przerywa reszty
             errors[cur] = f"{type(exc).__name__}: {exc}"
-            typer.echo(f"{cur}: BŁĄD {errors[cur]}", err=True)
+            log.error("%s: %s", cur, errors[cur])
             continue
         summary[cur] = summarize(result)
         result["snapshot"].to_csv(out_dir / f"{cur}_snapshot.csv")
@@ -112,7 +115,7 @@ def fx_timing(
     )
     audited = [str(c) for c in table.index[table["verified"].astype(bool)]]
     typer.echo(f"\nZweryfikowane (wpisz do preprocess.audited_currencies): {audited}")
-    typer.echo(f"Wyniki: {out_dir} (summary.csv, fixings.csv, report.json)")
+    log.info("zapisano: %s", out_dir)
     if errors:
         raise typer.Exit(code=1)
 

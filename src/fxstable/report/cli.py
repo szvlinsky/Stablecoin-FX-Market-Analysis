@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -19,6 +20,8 @@ from fxstable.config import (
     load_settings,
 )
 from fxstable.features.registry import FeatureError
+
+log = logging.getLogger(__name__)
 
 Params = Annotated[Path, typer.Option(help="Plik konfiguracji")]
 
@@ -42,11 +45,11 @@ def report_command(
 
     data = Inputs(load_settings(params), processed_dir, features_dir, evaluation_dir)
     try:
-        build_report(data, output_dir, only, lambda name: typer.echo(f"sekcja: {name}"))
+        build_report(data, output_dir, only, lambda name: log.info("sekcja: %s", name))
     except FeatureError as exc:
-        typer.echo(f"BŁĄD: {exc}", err=True)
+        log.error("%s", exc)
         raise typer.Exit(code=1) from exc
-    typer.echo(f"Zapisano: {output_dir}")
+    log.info("zapisano: %s", output_dir)
 
 
 def replicate_command(
@@ -80,11 +83,11 @@ def replicate_command(
             thesis_dir,
             evaluation_dir,
             folder,
-            typer.echo,
+            log.info,
         )
     except (FeatureError, ValueError) as exc:
-        typer.echo(f"BŁĄD: {exc}", err=True)
+        log.error("%s", exc)
         raise typer.Exit(code=1) from exc
-    typer.echo("\nR² modelu B: praca, cała nowa próba, tylko nowe prognozy")
+    typer.echo("R² modelu B: praca, cała nowa próba, tylko nowe prognozy")
     typer.echo(table.round(2).to_string(index=False))
-    typer.echo(f"\nZapisano: {folder}")
+    log.info("zapisano: %s", folder)

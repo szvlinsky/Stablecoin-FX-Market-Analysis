@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -18,6 +19,7 @@ from fxstable.config import (
 )
 from fxstable.preprocessing.pipeline import Paths, run_panel, run_select, run_standardize
 
+log = logging.getLogger(__name__)
 app = typer.Typer(no_args_is_help=True, help="Warstwa silver: raw -> data/processed.")
 
 Params = Annotated[Path, typer.Option(help="Plik konfiguracji")]
@@ -50,7 +52,7 @@ def select(
     """Wybór giełdy głównej i dodatkowej dla każdej waluty (reguły i nadpisania ręczne)."""
     settings, paths = _load(params, raw_dir, out_dir, reports_dir, asof)
     report = run_select(settings, paths)
-    typer.echo(f"wybrano serii: {len(report['selection'])}; bez głównej: {report['no_primary']}")
+    log.info("wybrano serii: %d; bez głównej: %s", len(report["selection"]), report["no_primary"])
 
 
 @app.command()
@@ -64,7 +66,7 @@ def standardize(
     """Czyszczenie i flagi jakości (crypto_daily, fx_daily, reference_daily)."""
     settings, paths = _load(params, raw_dir, out_dir, reports_dir, asof)
     report = run_standardize(settings, paths)
-    typer.echo(f"serie krypto: {len(report['crypto'])}, pary FX: {len(report['fx'])}")
+    log.info("serie krypto: %d, pary FX: %d", len(report["crypto"]), len(report["fx"]))
 
 
 @app.command()
@@ -77,7 +79,7 @@ def panel(
     """Panel dzienny as-of (wejście do warstwy gold)."""
     settings, paths = _load(params, raw_dir, out_dir, reports_dir, None)
     report = run_panel(settings, paths)
-    typer.echo(f"wiersze: {report['rows']}; pominięte: {report['skipped']}")
+    log.info("wiersze: %d; pominięte: %s", report["rows"], report["skipped"])
 
 
 @app.command("all")

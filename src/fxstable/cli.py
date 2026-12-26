@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import csv
+import logging
+import time
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -23,9 +25,12 @@ from fxstable.features.cli import features_command, hypotheses_command
 from fxstable.ingestion.plans import SOURCE_NAMES, collect_plans
 from fxstable.ingestion.runner import JobResult, new_run_id, run_jobs, write_manifest
 from fxstable.ingestion.storage import RawStore
+from fxstable.log import setup as setup_log
 from fxstable.modeling.cli import evaluate_command
 from fxstable.preprocessing.cli import app as preprocess_app
 from fxstable.report.cli import replicate_command, report_command
+
+log = logging.getLogger(__name__)
 
 app = typer.Typer(no_args_is_help=True)
 app.add_typer(preprocess_app, name="preprocess")
@@ -38,19 +43,25 @@ app.command("replicate")(replicate_command)
 
 
 @app.callback()
-def main() -> None:
-    """fxstable: pobieranie i przegląd danych."""
+def main(ctx: typer.Context) -> None:
+    """fxstable: dane, prognozy i raport pracy o stablecoinach i kursach walut."""
+    setup_log()
+    begin = time.monotonic()
+    ctx.call_on_close(
+        lambda: log.info("%s: %.1f s", ctx.invoked_subcommand, time.monotonic() - begin)
+    )
     load_dotenv(PROJECT_ROOT / ".env")  # klucze API (FRED, Luno) z pliku .env, jeśli istnieje
 
 
-def _echo_result(result: JobResult) -> None:
+def _log_result(result: JobResult) -> None:
     detail = (
         f"{result.error_kind} {result.error}"
         if result.status == "error"
         else f"pobrano={result.n_fetched} nowe={result.n_new} zmienione={result.n_changed} "
         f"bez_zmian={result.n_unchanged} {result.notes or ''}"
     )
-    typer.echo(f"{result.source:<12} {result.label:<26} {result.status:<6} {detail}")
+    level = logging.ERROR if result.status == "error" else logging.INFO
+    log.log(level, "%-12s %-26s %-6s %s", result.source, result.label, result.status, detail)
 
 
 def _versions() -> dict[str, str]:
@@ -102,11 +113,11 @@ def ingest(
     run_id = new_run_id(now)
     sources = resolve_sources(targets, source)
 
-    plan = collect_plans(settings, sources, now=now, venues=venue, log=typer.echo)
+    plan = collect_plans(settings, sources, now=now, venues=venue, log=log.info)
     jobs = [j for j in plan.jobs if only is None or only.lower() in j.label.lower()]
-    typer.echo(f"\nPlan: {len(jobs)} zadań, {len(plan.errors)} błędów planowania (run {run_id})")
+    log.info("plan: %d zadań, %d błędów planowania (run %s)", len(jobs), len(plan.errors), run_id)
     for name, message in plan.errors.items():
-        typer.echo(f"  BŁĄD PLANU {name}: {message}", err=True)
+        log.error("plan %s: %s", name, message)
     if dry_run:
         for job in jobs:
             typer.echo(f"  {job.source:<10} {job.label}")
@@ -119,7 +130,7 @@ def ingest(
         fetched_at=now,
         overlap_days=None if full else settings.ingest.overlap_days,
         workers=settings.ingest.workers,
-        on_result=_echo_result,
+        on_result=_log_result,
     )
     write_manifest(
         raw_dir / "_runs" / f"{run_id}.json",
@@ -133,14 +144,16 @@ def ingest(
     )
     failed = [r for r in results if r.status == "error"]
     silent = [r.label for r in results if r.status == "stale"]
-    typer.echo(
-        f"\nGotowe: {len(results)} zadań, błędy: {len(failed)}, "
-        f"nowe rekordy: {sum(r.n_new for r in results)}, "
-        f"zmienione: {sum(r.n_changed for r in results)}"
+    log.info(
+        "gotowe: %d zadań, błędy: %d, nowe rekordy: %d, zmienione: %d",
+        len(results),
+        len(failed),
+        sum(r.n_new for r in results),
+        sum(r.n_changed for r in results),
     )
-    typer.echo(f"Manifest: {raw_dir / '_runs' / f'{run_id}.json'}")
+    log.info("manifest: %s", raw_dir / "_runs" / f"{run_id}.json")
     if silent:
-        typer.echo(f"UWAGA: źródło nie oddało żadnych danych mimo historii: {silent}", err=True)
+        log.warning("źródło nie oddało żadnych danych mimo historii: %s", silent)
     if failed or plan.errors:
         raise typer.Exit(code=1)
 
@@ -167,7 +180,7 @@ def catalog(
     """Spis zawartości raw (zakresy, luki, płynność) liczony SQL-em z plików Parquet."""
     tables = build_catalog(raw_dir, dataset)
     if not tables:
-        typer.echo("Brak danych w raw. Najpierw uruchom: fxstable ingest")
+        log.error("brak danych w raw; najpierw uruchom: fxstable ingest")
         raise typer.Exit(code=1)
     output_dir.mkdir(parents=True, exist_ok=True)
     for name, (columns, rows) in tables.items():
@@ -176,4 +189,4 @@ def catalog(
             writer = csv.writer(fh)
             writer.writerow(columns)
             writer.writerows(rows)
-    typer.echo(f"\nZapisano CSV: {output_dir}")
+    log.info("zapisano CSV: %s", output_dir)
