@@ -11,13 +11,12 @@ from fxstable.cli import app
 
 runner = CliRunner()
 PARAMS = Path(__file__).resolve().parents[2] / "params.yaml"
-OHLC = ["open", "high", "low", "close"]
 
 
 @pytest.fixture
 def processed(tmp_path: Path) -> Path:
-    """Tabele silver jednej waluty: kurs dzienny i godzinowy oraz godzinowa cena USDT."""
-    market = make_market(days=200, theta=0.2)
+    """Tabele silver jednej waluty: kurs dzienny, godzinowy i bank centralny."""
+    market = make_market(days=200)
     path = tmp_path / "silver"
     path.mkdir()
     fx = market.fx.rename_axis("open_time_utc").reset_index().assign(pair="USDTRY")
@@ -29,33 +28,27 @@ def processed(tmp_path: Path) -> Path:
             "quoted_from_utc": noon["available_at_utc"], "quoted_to_utc": noon["available_at_utc"],
         }
     )  # fmt: skip
-    crypto = market.crypto.rename_axis("open_time_utc").reset_index()
-    crypto = crypto.assign(venue="alpha", symbol="USDT/TRY")
     tables = {
         "fx_daily": market.daily.reset_index(names="date").assign(pair="USDTRY", bad_tick=False),
         "fx_hourly": fx,
         "official_fixings": fixings,
-        "crypto_hourly": crypto.assign(**dict.fromkeys(OHLC, crypto["open"])),
-        "series_selection": pd.DataFrame(
-            [{"currency": "TRY", "role": "primary", "venue": "alpha", "symbol": "USDT/TRY"}]
-        ),
     }
     for name, table in tables.items():
         table.to_parquet(path / f"{name}.parquet")
     return path
 
 
-def audit(processed: Path, out: Path, *extra: str) -> Any:
+def audit(processed: Path, out: Path) -> Any:
     return runner.invoke(
         app,
         ["audit", "fx-timing", "-c", "TRY", "--params", str(PARAMS), "--processed-dir",
-         str(processed), "--out-dir", str(out), *extra],
+         str(processed), "--out-dir", str(out)],
     )  # fmt: skip
 
 
-def test_fx_timing_command_writes_summary_report_and_plots(processed: Path, tmp_path: Path) -> None:
+def test_fx_timing_command_writes_summary_and_report(processed: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
-    result = audit(processed, out, "--plots")
+    result = audit(processed, out)
     assert result.exit_code == 0, result.output
     assert "close dzienny" in result.output
     summary = pd.read_csv(out / "summary.csv", index_col="currency")
@@ -64,7 +57,7 @@ def test_fx_timing_command_writes_summary_report_and_plots(processed: Path, tmp_
     assert hours["best_shift_h"] == 0 and hours["median_bp_at0"] < 1e-6 < hours["median_bp_next"]
     report: dict[str, Any] = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert report["errors"] == {} and "TRY" in report["summary"]
-    assert (out / "TRY.png").exists() and (out / "TRY_snapshot.csv").exists()
+    assert (out / "TRY_snapshot.csv").exists()
 
 
 def test_a_currency_without_hourly_bars_is_reported_and_sets_a_nonzero_exit_code(

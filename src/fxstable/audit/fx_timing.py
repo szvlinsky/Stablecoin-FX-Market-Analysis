@@ -1,8 +1,7 @@
 """Audyt czasu migawki FX: funkcje czyste na danych godzinowych (indeks UTC, open/high/low/close).
 
 Panel zakłada, że dzienny `close` Yahoo to cena z początku doby londyńskiej, a `high`/`low` obejmują
-dobę PO tej chwili. Audyt sprawdza to na świecach godzinowych i mierzy, czy krypto wyprzedza kurs.
-Świece pochodzą z tabel silver `fx_hourly` i `crypto_hourly`.
+dobę PO tej chwili. Audyt sprawdza to na świecach godzinowych z tabeli silver `fx_hourly`.
 """
 
 from __future__ import annotations
@@ -13,12 +12,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.ops import noise_stats
 from fxstable.features.timing import abs_diff_bp, best_offset
 
 TOL = pd.Timedelta(minutes=30)  # cena godzinowa "w chwili t": bar rozpoczęty w t (z tolerancją)
-DAY = pd.Timedelta(hours=24)
-WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def nominal_snapshots(dates: pd.DatetimeIndex) -> pd.DatetimeIndex:
@@ -102,144 +98,14 @@ def range_convention(
     return out
 
 
-def market_closures(index: pd.DatetimeIndex, min_gap: pd.Timedelta = DAY) -> pd.DataFrame:
-    """Przerwy w notowaniach dłuższe niż `min_gap`: ostatni bar przed i pierwszy po (UTC)."""
-    idx = pd.DatetimeIndex(index).sort_values().unique()
-    gap = np.diff(idx.to_numpy()) > min_gap.to_timedelta64()
-    pos = np.flatnonzero(gap)
-    return pd.DataFrame({"last_bar_utc": idx[pos], "reopen_utc": idx[pos + 1]})
-
-
-def closure_summary(closures: pd.DataFrame) -> dict[str, Any]:
-    """Mediana zamknięcia i otwarcia rynku oraz ile godzin przed poniedziałkową migawką ruszył."""
-    weekend = closures[closures["reopen_utc"].dt.day_of_week.isin([6, 0])]
-    if weekend.empty:
-        return {"n_weekends": 0}
-    reopen = weekend["reopen_utc"]
-    monday = reopen.dt.normalize() + pd.to_timedelta(
-        np.where(reopen.dt.day_of_week == 6, 1, 0), "D"
-    )
-    snap = nominal_snapshots(pd.DatetimeIndex(monday.dt.tz_localize(None)))
-    ahead = (snap - pd.DatetimeIndex(reopen)).total_seconds() / 3600
-    how = weekend["last_bar_utc"]
-
-    def label(t: pd.Series) -> str:
-        hour = (t.dt.hour + t.dt.minute / 60).median()
-        day = WEEKDAYS[int(t.dt.day_of_week.mode().iloc[0])]
-        return f"{day} {int(hour):02d}:{int(hour % 1 * 60):02d}"
-
-    return {
-        "n_weekends": len(weekend),
-        "last_bar": label(how),
-        "reopen": label(reopen),
-        "reopen_before_monday_snapshot_h": float(np.median(ahead)),
-    }
-
-
-def lead_lag_corr(fx: pd.Series, crypto: pd.Series, max_lag: int = 6) -> pd.Series:
-    """Korelacja godzinowego zwrotu krypto w t ze zwrotem FX w t+k (k > 0: krypto wyprzedza FX)."""
-    both = pd.concat({"fx": fx, "cr": crypto}, axis=1, sort=True).dropna()
-    grid = pd.date_range(both.index.min(), both.index.max(), freq="h")
-    ret = both.apply(np.log).reindex(grid).diff()
-    return pd.Series(
-        {k: ret["cr"].corr(ret["fx"].shift(-k)) for k in range(-max_lag, max_lag + 1)}, name="corr"
-    )
-
-
-def ols_slope(y: pd.Series, x: pd.Series) -> dict[str, float]:
-    """Regresja y ~ a + b x: nachylenie, statystyka t (odporna HC1), R^2, liczba obserwacji."""
-    d = pd.concat([y, x], axis=1).dropna()
-    n = len(d)
-    if n < 10:
-        return {"slope": np.nan, "t": np.nan, "r2": np.nan, "n": float(n)}
-    design = np.column_stack([np.ones(n), d.iloc[:, 1].to_numpy(float)])
-    yy = d.iloc[:, 0].to_numpy(float)
-    xtx_inv = np.linalg.inv(design.T @ design)
-    beta = xtx_inv @ design.T @ yy
-    e = yy - design @ beta
-    meat = (design * e[:, None] ** 2).T @ design
-    se = np.sqrt((xtx_inv @ meat @ xtx_inv)[1, 1] * n / (n - 2))
-    r2 = 1 - e @ e / ((yy - yy.mean()) @ (yy - yy.mean()))
-    return {"slope": float(beta[1]), "t": float(beta[1] / se), "r2": float(r2), "n": float(n)}
-
-
-def catch_up(fx_open: pd.Series, crypto_open: pd.Series, days: pd.DatetimeIndex) -> pd.DataFrame:
-    """Rozkład ruchu na dni decyzji d (jak w modelu: migawka d, wiersz = dzień roboczy z kursem).
-
-    crypto_move = ruch krypto od migawki poprzedniego dnia do migawki d (znany w chwili decyzji),
-    fx_before   = ruch kursu w tym samym oknie (znany),
-    resid       = crypto_move - fx_before (to, co mierzy zmiana premii, czyli cecha modelu B),
-    fx_after    = ruch kursu od migawki d do migawki następnego dnia (cel y1).
-    """
-    snaps = nominal_snapshots(pd.DatetimeIndex(days))
-    fx = np.log(price_at(fx_open, snaps)).to_numpy(float)
-    cr = np.log(price_at(crypto_open, snaps)).to_numpy(float)
-    out = pd.DataFrame(
-        {
-            "crypto_move": cr - np.roll(cr, 1),
-            "fx_before": fx - np.roll(fx, 1),
-            "fx_after": np.roll(fx, -1) - fx,
-        },
-        index=pd.DatetimeIndex(days),
-    ).iloc[1:-1]
-    out["resid"] = out["crypto_move"] - out["fx_before"]
-    out["weekday"] = pd.DatetimeIndex(out.index).day_of_week
-    return out
-
-
-def catch_up_stats(frame: pd.DataFrame) -> pd.DataFrame:
-    """Nachylenia (pon. i wt.-pt. osobno): fx_before ~ crypto_move (czy kurs nadąża w oknie)
-    oraz fx_after ~ resid (czy to, czego kurs jeszcze nie odzwierciedla, przewiduje ruch)."""
-    rows = []
-    for name, part in {
-        "mon": frame[frame["weekday"] == 0],
-        "tue_fri": frame[frame["weekday"] > 0],
-    }.items():
-        for label, (y, x) in {
-            "before_on_crypto": ("fx_before", "crypto_move"),
-            "after_on_resid": ("fx_after", "resid"),
-        }.items():
-            rows.append({"group": name, "regression": label, **ols_slope(part[y], part[x])})
-    return pd.DataFrame(rows)
-
-
-def noise_check(daily_close: pd.Series, hourly_open: pd.Series) -> pd.DataFrame:
-    """Szum migawki: ta sama waluta, trzy sposoby wyznaczenia dziennej ceny (wspólne dni)."""
-    snaps = nominal_snapshots(pd.DatetimeIndex(daily_close.index))
-    point = price_at(hourly_open, snaps).set_axis(daily_close.index)
-    around = pd.concat(
-        [
-            price_at(hourly_open, snaps + pd.Timedelta(hours=k)).set_axis(daily_close.index)
-            for k in (-1, 0, 1)
-        ],
-        axis=1,
-    ).mean(axis=1)
-    frame = pd.DataFrame(
-        {"yahoo_daily": daily_close, "hourly_at_snapshot": point, "hourly_mean_3h": around}
-    )
-    common = frame.dropna()
-    logs = {str(name): np.log(common[name]) for name in common}
-    return pd.DataFrame({k: noise_stats(p.diff(), p.diff(5)) for k, p in logs.items()}).T
-
-
-def audit_currency(
-    daily: pd.DataFrame, fx_hourly: pd.DataFrame, crypto_hourly: pd.DataFrame | None = None
-) -> dict[str, Any]:
+def audit_currency(daily: pd.DataFrame, fx_hourly: pd.DataFrame) -> dict[str, Any]:
     """Audyt jednej waluty. `daily`: indeks = dzień, kolumny close/high/low (Yahoo, silver)."""
     close = daily["close"]
-    result: dict[str, Any] = {
+    return {
         "snapshot": snapshot_curve(close, fx_hourly["open"]),
         "groups": snapshot_groups(close, fx_hourly["open"]),
         "range": range_convention(daily["high"], daily["low"], fx_hourly["high"], fx_hourly["low"]),
-        "closures": closure_summary(market_closures(pd.DatetimeIndex(fx_hourly.index))),
-        "noise": noise_check(close, fx_hourly["open"]),
     }
-    if crypto_hourly is not None and not crypto_hourly.empty:
-        result["lead_lag"] = lead_lag_corr(fx_hourly["open"], crypto_hourly["open"])
-        result["catch_up"] = catch_up_stats(
-            catch_up(fx_hourly["open"], crypto_hourly["open"], pd.DatetimeIndex(close.index))
-        )
-    return result
 
 
 MAX_SNAPSHOT_BP = 10.0  # powyżej: notowania godzinowe nie pasują do dziennych (nieustalone)
@@ -275,20 +141,6 @@ def summarize(result: dict[str, Any]) -> dict[str, Any]:
         "range_exact_share_at0": float(rng.loc[0, "exact_share"]),
     }
     row["verified"] = is_verified(row)
-    row |= {f"closure_{k}": v for k, v in result["closures"].items()}
-    for name, stats in result["noise"].iterrows():
-        row[f"ar1_{name}"], row[f"vr5_{name}"] = stats["ar1"], stats["vr5"]
-    if "lead_lag" in result:
-        ll = result["lead_lag"]
-        row |= {
-            "lead_lag_peak_k": int(ll.drop(0).abs().idxmax()),
-            "lead_lag_corr_k0": float(ll[0]),
-            "lead_lag_corr_plus1": float(ll[1]),
-            "lead_lag_corr_minus1": float(ll[-1]),
-        }
-        for _, r in result["catch_up"].iterrows():
-            key = f"catchup_{r['group']}_{r['regression']}"
-            row |= {f"{key}_slope": r["slope"], f"{key}_t": r["t"], f"{key}_n": r["n"]}
     return row
 
 
@@ -307,21 +159,4 @@ def describe(row: dict[str, Any]) -> list[str]:
             f"{row['snap_median_bp_at0']:.1f} bp (> {MAX_SNAPSHOT_BP:.0f}); pory migawki "
             f"ani okna high/low nie da się ustalić, offsety z krzywych są przypadkowe"
         ]
-    if "closure_reopen" in row:
-        out.append(
-            f"rynek zamyka się {row['closure_last_bar']}, otwiera {row['closure_reopen']}; "
-            f"migawka poniedziałkowa przypada "
-            f"{row['closure_reopen_before_monday_snapshot_h']:.1f} h po otwarciu"
-        )
-    if row.get("ar1_yahoo_daily", 0) + 0.1 < row.get("ar1_hourly_mean_3h", 0):
-        out.append(
-            "szum: AR(1) dziennego close wyraźnie niższa niż z cen godzinowych (szum migawki)"
-        )
-    key = "catchup_mon_after_on_resid_t"
-    if key in row and abs(row[key]) > 2:
-        out.append(
-            f"poniedziałek: to, czego kurs jeszcze nie odzwierciedla, przewiduje następny ruch "
-            f"(nachylenie {row['catchup_mon_after_on_resid_slope']:.2f}, t={row[key]:.1f}): "
-            "migawka poniedziałkowa jest wcześniejsza niż domknięcie luki"
-        )
     return out

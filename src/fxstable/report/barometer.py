@@ -321,25 +321,6 @@ def build(data: Inputs, out: Output) -> None:
     shown = _main_shown(main)
     three = {str(c): 3 for c in shown if str(c).startswith("p ")}
     out.table("4_1_wynik_glowny", shown, digits=three)
-    plotted = main.sort_values(["horizon", "account"])
-    plotted.index = pd.Index(
-        [
-            f"{h} mies., rachunek {ACCOUNTS[a]}"
-            for h, a in zip(plotted["horizon"], plotted["account"], strict=True)
-        ]
-    )
-    out.figure(
-        "4_2_wynik_glowny",
-        charts.forest(
-            plotted,
-            role="account",
-            names={key: f"rachunek kapitałowy {name}" for key, name in ACCOUNTS.items()},
-            title="Prognozy kursu oficjalnego według otwartości rachunku kapitałowego",
-            subtitle="R² poza próbą względem błądzenia losowego; odcinki: przedział 90% "
-            "z losowania walut",
-            source="opracowanie własne na danych MFW WP-CPER oraz Chinna i Ito.",
-        ),
-    )
     cells = _two_dimensions(tests[6])
     out.table("4_2_dwa_wymiary", cells, digits={"p": 3})
 

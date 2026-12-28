@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses.inputs import p2p_prices, usdt_prices
+from fxstable.features.hypotheses.inputs import p2p_prices
 from fxstable.features.timing import audit_fixings
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
@@ -100,23 +100,6 @@ def _sources(data: Inputs, daily: pd.DataFrame, bolivia: pd.Series) -> pd.DataFr
     return pd.DataFrame(rows, columns=names)
 
 
-def _coverage(data: Inputs, daily: pd.DataFrame, bolivia: pd.Series) -> pd.DataFrame:
-    origins = daily.groupby("currency")["origin_utc"]
-    spans = pd.DataFrame({"start": origins.min(), "end": origins.max()}).sort_values("start")
-    spans.index = pd.Index([f"USDT/{name}, dziennie" for name in spans.index])
-    hourly = usdt_prices(data.silver, "ARS", "crypto_hourly", "binance").index
-    months = data.silver["monthly_rates"]["month"]
-    last = (months.max() + pd.offsets.MonthEnd()).tz_localize("UTC")
-    extra = pd.DataFrame(
-        {
-            "start": [hourly.min(), bolivia.index.min(), months.min().tz_localize("UTC")],
-            "end": [hourly.max(), bolivia.index.max(), last],
-        },
-        index=["USDT/ARS, godzinowo", "P2P USDT/BOB, co ok. 27 min", "Premia MFW, miesięcznie"],
-    )
-    return pd.concat([spans, extra])
-
-
 def _against_imf(daily: pd.DataFrame, imf: pd.DataFrame) -> pd.DataFrame:
     """Średnie miesięczne premii własnej (co najmniej 15 dni) i premii MFW."""
     month = daily["origin_utc"].dt.tz_localize(None).dt.to_period("M").dt.to_timestamp()
@@ -204,15 +187,6 @@ def build(data: Inputs, out: Output) -> None:
     daily = premiums(data)
 
     out.table("1_1_zrodla", _sources(data, daily, bolivia))
-    out.figure(
-        "1_1_zakres_danych",
-        charts.coverage(
-            _coverage(data, daily, bolivia),
-            title="Zakres dostępnych danych",
-            subtitle="Od pierwszej do ostatniej obserwacji",
-            source="opracowanie własne na podstawie giełd, MFW i repozytorium M. Forondy.",
-        ),
-    )
     central = fixings[fixings["source"] != "bolivia"]
     audit = audit_fixings(central, data.processed("fx_hourly"))
     audit = audit.sort_values(["source", "currency"])
@@ -229,19 +203,6 @@ def build(data: Inputs, out: Output) -> None:
     shown = premium.assign(start=premium["start"].dt.strftime("%m.%Y"))
     names = {"n": "Dni", "start": "Od", "median": "Mediana", "low": "P10", "high": "P90"}
     out.table("1_3_premia", shown.rename(columns=names).rename_axis("Waluta").reset_index())
-    out.figure(
-        "1_2_rozklad_premii",
-        charts.forest(
-            premium.drop(index=["ARS", "NGN"]),
-            estimate="median",
-            low="low",
-            high="high",
-            title="Rozkład premii USDT",
-            subtitle="Mediana oraz zakres od 10. do 90. percentyla, %; bez ARS i NGN",
-            source="opracowanie własne; giełdy przez ccxt, Yahoo Finance.",
-            digits=1,
-        ),
-    )
 
     validation = _against_imf(daily, imf)
     out.table("1_4_walidacja_mfw", validation.rename_axis("Waluta").reset_index())

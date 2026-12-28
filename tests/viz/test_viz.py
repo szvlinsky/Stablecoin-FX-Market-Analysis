@@ -28,16 +28,12 @@ def test_every_template_draws_and_saves(tmp_path: Path) -> None:
     table = pd.DataFrame(
         {"r2_oos": [0.2, -0.1], "ci_low": [0.1, -0.2], "ci_high": [0.3, 0.05]}, index=["x", "y"]
     )
-    spans = pd.DataFrame({"start": ["2020-01-01"], "end": ["2024-01-01"]}, index=["TRY"])
-    event = pd.DataFrame({"ARS": [1.0, 5.0, 2.0], "NGN": [2.0, 3.0, 1.0]}, index=[-1, 0, 1])
     figures = [
         charts.lines(wide, title="t", events={"2024-01-10": "zdarzenie"}),
         charts.forest(table, title="t"),
         charts.dumbbell(table, "ci_low", "ci_high", title="t", names=("przed", "po")),
         charts.bars(table["r2_oos"], title="t"),
-        charts.paths({"g": event}, title="t", colors={"g": theme.SERIES[0]}),
         charts.curve(wide.reset_index(drop=True), title="t", reference=(5, "punkt")),
-        charts.coverage(spans, title="t"),
     ]
     for number, figure in enumerate(figures):
         assert theme.save(figure, f"f{number}", tmp_path).stat().st_size > 5_000

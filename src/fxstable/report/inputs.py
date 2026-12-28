@@ -41,6 +41,11 @@ class Inputs:
     def parameters(self) -> pd.DataFrame:
         return pd.read_csv(self.evaluation_dir / "parameters.csv")
 
+    def measures(self, experiment: ExperimentName) -> pd.DataFrame:
+        """Miary całego testu zapisane przez `evaluate`; raport nie liczy ich drugi raz."""
+        table = pd.read_csv(self.evaluation_dir / "metrics.csv")
+        return table[table["experiment"] == experiment]
+
     def processed(self, name: str) -> pd.DataFrame:
         return pd.read_parquet(self.processed_dir / f"{name}.parquet")
 

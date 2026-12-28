@@ -274,7 +274,7 @@ def make_panel() -> Callable[..., pd.DataFrame]:
                     "fear_greed_index": 50 + 10 * pd.Series(rng.normal(size=n)),
                 }
             )
-            for name in ("brent", "gold", "copper", "soybean", "coffee"):
+            for name in ("brent", "gold", "copper"):
                 frame[f"yahoo_market_{name}"] = walk(50.0)
             for name in ("usdt", "usdc", "dai", "total"):
                 frame[f"defillama_{name}"] = walk(1e9, 0.003)

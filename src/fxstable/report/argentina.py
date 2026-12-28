@@ -21,7 +21,7 @@ from fxstable.modeling.evaluation import (
     recursive_forecast,
     score,
 )
-from fxstable.modeling.metrics import clark_west, holm
+from fxstable.modeling.metrics import clark_west
 from fxstable.modeling.models import linear
 from fxstable.report.explain import mean_abs_shap
 from fxstable.report.inputs import Inputs
@@ -157,18 +157,6 @@ def _prices_of_dollar(market: Market, out: Output) -> None:
             for name in ("MEP", "CCL", "blue")
         }
     )
-    out.figure(
-        "6_2_godzina_notowania",
-        charts.curve(
-            profile,
-            title="O której godzinie zapisywane są kursy argentyńskie",
-            subtitle="Korelacja dziennej zmiany kursu z dobową zmianą USDT/ARS; dane do 2024 r.",
-            source="Binance, argentinadatos, Bluelytics; opracowanie własne.",
-            colors=COLORS,
-            xlabel="Godzina UTC końca doby (24 = północ po dniu notowania)",
-            reference=(20, "zamknięcie BYMA"),
-        ),
-    )
     earliest, latest = medians.iloc[0], medians.iloc[2]
     out.quote(
         SECTION,
@@ -232,66 +220,41 @@ def overnight_forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]
     return found
 
 
-def _main(panels: Mapping[str, tuple[pd.DataFrame, list[str]]], start: int) -> pd.DataFrame:
+def _main(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) -> pd.DataFrame:
+    saved = data.measures("overnight").set_index(["task", "model"]).to_dict("index")
     rows = []
     for rate, (panel, _) in panels.items():
-        test = panel[panel["origin"] >= start]
-        y, rw, dates = test["target"], test["rw"], test["origin"]
+        test = panel.dropna(subset=["OLS_B"])
         for model in MODELS:
-            first, second = test[f"{model}_A"], test[f"{model}_B"]
-            full = score(test, "target", "rw", f"{model}_B", horizon=1, cluster="month")
-            low, high = (theme.number(full[name]) for name in ("ci_low", "ci_high"))
+            row = saved[(rate.lower(), model)]
+            hits = np.sign(test[f"{model}_B"]) == np.sign(test["target"])
+            low, high = (theme.number(row[name]) for name in ("r2_b_low", "r2_b_high"))
             rows.append(
                 {
                     "Kurs": rate,
                     "Model": model,
-                    "R² A": r2_oos(y, rw, first),
-                    "R² B": full["r2_oos"],
+                    "R² A": row["r2_a"],
+                    "R² B": row["r2_b"],
                     "90% przedział B": f"{low} do {high}",
-                    "p DM (B a błądzenie losowe)": full["p"],
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, horizon=1)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, horizon=1)[1],
-                    "Trafny kierunek B (%)": 100 * np.mean(np.sign(second) == np.sign(y)),
-                    "Sesje": len(test),
+                    "p DM (B a błądzenie losowe)": row["p_dm_b_vs_rw"],
+                    "p DM (B a A)": row["p_dm_b_vs_a"],
+                    "p CW (B a A)": row["p_cw"],
+                    "p CW po korekcie Holma": row["p_cw_holm"],
+                    "Trafny kierunek B (%)": 100 * hits.mean(),
+                    "Sesje": row["n"],
                 }
             )
-    table = pd.DataFrame(rows)
-    place = list(table.columns).index("p CW (B a A)") + 1
-    table.insert(place, "p CW po korekcie Holma", holm(table["p CW (B a A)"]))
-    return table
+    return pd.DataFrame(rows)
 
 
 def _main_results(data: Inputs, market: Market, out: Output) -> None:
     panels = overnight_forecasts(data)
-    main = _main(panels, market.start)
+    main = _main(data, panels)
     three = {str(c): 3 for c in main if str(c).startswith("p ")}
     out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
-    out.figure(
-        "6_4_modele",
-        charts.dumbbell(
-            main.set_index(main["Kurs"] + ", " + main["Model"]),
-            "R² A",
-            "R² B",
-            title="Prognozy przed otwarciem giełdy z ceną USDT i bez niej",
-            subtitle="R² poza próbą względem błądzenia losowego",
-            source="opracowanie własne.",
-            names=("model A: tylko rynek lokalny", "model B: także USDT"),
-            roles=("model_a", "model_b"),
-        ),
-    )
     panel, columns = panels["MEP"]
     blocks = data.chosen("overnight", 1, "mep", "XGBoost", "B")
     importance = mean_abs_shap(panel, columns, blocks).rename(index=FEATURES)
-    out.figure(
-        "6_7_shap",
-        charts.bars(
-            importance.sort_values(ascending=False),
-            title="Znaczenie cech modelu XGBoost",
-            subtitle="Średnia |SHAP| w okresie testowym, punkty procentowe; MEP, model B",
-            source="opracowanie własne.",
-            digits=2,
-        ),
-    )
     best = main[main["Model"] == "OLS"].set_index("Kurs")
     test = panel[panel["origin"] >= market.start]
     spread = test.groupby(test["date"].dt.year)["target"].std()
@@ -395,23 +358,6 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     )
     out.table("6_4_najlepsze_dni", top_days, digits=1)
 
-    years_shown = [label for label in shown.index if str(label).isdigit()]
-    order = ["2024 (przed testem)", *years_shown, "po weekendzie lub święcie", "po jednej nocy"]
-    plotted = when[when["Próba"].isin(order)]
-    plotted = plotted.sort_values("Próba", key=lambda s: s.map(order.index), kind="stable")
-    labels = plotted["Próba"] + ", " + plotted["Kurs"]
-    out.figure(
-        "6_6_kiedy_pomaga",
-        charts.forest(
-            plotted.assign(role=plotted["Kurs"].str.lower()).set_index(labels),
-            title="Dokładność prognozy według okresu i długości przerwy",
-            subtitle="R² poza próbą, OLS z trzema cechami; podział według przerwy: okres testowy; "
-            "odcinki: przedział 90%",
-            source="opracowanie własne.",
-            role="role",
-            names={"mep": "MEP", "ccl": "CCL"},
-        ),
-    )
     out.quote(
         SECTION,
         {

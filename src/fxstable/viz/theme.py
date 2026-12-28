@@ -150,9 +150,9 @@ def date_axis(ax: Axes) -> None:
     ax.xaxis.set_major_formatter(DateFormatter(pattern))  # type: ignore[no-untyped-call]
 
 
-def figure(height: float = 3.0, *, rows: int = 1, cols: int = 1, **kwargs: Any) -> Any:
-    """Rysunek o szerokości strony. Zwraca (Figure, Axes albo tablica Axes)."""
-    return plt.subplots(rows, cols, figsize=(WIDTH, height), layout="constrained", **kwargs)
+def figure(height: float) -> Any:
+    """Rysunek o szerokości strony. Zwraca (Figure, Axes)."""
+    return plt.subplots(figsize=(WIDTH, height), layout="constrained")
 
 
 def finish(fig: Figure, title: str, *, subtitle: str = "", source: str = "") -> Figure:
