@@ -61,7 +61,7 @@ yahoo_market:
     BRENT: BZ=F
     GOLD: GC=F
     COPPER: HG=F
-    SOYBEAN: ZS=F
+    SOYBEAN: ZS=F # soja i kawa: pobrane, ale poza modelami
     COFFEE: KC=F
     SPX: ^GSPC
     MOVE: ^MOVE # zmienność stóp USA
@@ -195,8 +195,6 @@ features:
     # Potwierdzający. Poza nim: UAH, KZT, COP (pora notowań nieustalona), IDR (szum), KRW (krótka
     # historia), ARS (osobny cel). NGN (koniec serii 2024-03-07) i ZAR nie wchodzą do żadnego.
     pooled: {currencies: [TRY, BRL, MXN, PLN]}
-    pooled_wide: {currencies: [TRY, BRL, MXN, PLN, UAH, KZT]} # test odporności
-    ars: {currencies: [ARS]} # kurs równoległy (blue)
     extended: {currencies: [ARS, TRY, BRL, UAH, MXN, PLN, KZT, IDR, COP, KRW]} # test odporności
   target_series: {ARS: parallel} # pozostałe: official (Yahoo)
   windows: {short: 5, medium: 21, long: 63}
@@ -211,7 +209,6 @@ features:
     ]
     small_a: [base, risk, carry]
     small_b: [small_a, premium]
-    model_b_ext: [model_b, commodities_ext] # surowce rolne
 
 # --- Tabele hipotez (fxstable hypotheses): jedna sekcja = jeden plik
 hypotheses:

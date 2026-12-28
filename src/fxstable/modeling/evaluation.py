@@ -41,7 +41,7 @@ def mae_gain(y: npt.ArrayLike, benchmark: npt.ArrayLike, forecast: npt.ArrayLike
 
 
 def diebold_mariano(
-    y: pd.Series, first: pd.Series, second: pd.Series, dates: pd.Series, horizon: int
+    y: pd.Series, first: pd.Series, second: pd.Series, dates: pd.Series, *, horizon: int
 ) -> tuple[float, float]:
     """Test Diebolda-Mariano z poprawką Harveya, Leybourne'a i Newbolda.
 
@@ -236,7 +236,7 @@ def score(
         if used[cluster].nunique() >= 5
         else (float("nan"), float("nan"))
     )
-    statistic, p_value = diebold_mariano(y, base, model, used["origin"], horizon)
+    statistic, p_value = diebold_mariano(y, base, model, used["origin"], horizon=horizon)
     return {
         "n": float(len(used)),
         "r2_oos": r2_oos(y, base, model),

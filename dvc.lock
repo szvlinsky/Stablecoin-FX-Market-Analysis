@@ -242,8 +242,8 @@ stages:
       size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 4becd627473e23b38c08bbebbf0f8011.dir
-      size: 62898
+      md5: ee1950abfd29c1522141ffecd88a4472.dir
+      size: 61796
       nfiles: 14
     params:
       params.yaml:
@@ -321,8 +321,8 @@ stages:
       size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 4becd627473e23b38c08bbebbf0f8011.dir
-      size: 62898
+      md5: ee1950abfd29c1522141ffecd88a4472.dir
+      size: 61796
       nfiles: 14
     params:
       params.yaml:
@@ -411,8 +411,8 @@ stages:
       size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 4becd627473e23b38c08bbebbf0f8011.dir
-      size: 62898
+      md5: ee1950abfd29c1522141ffecd88a4472.dir
+      size: 61796
       nfiles: 14
     params:
       params.yaml:
@@ -484,8 +484,8 @@ stages:
       size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 12976e76362b0e80f38735dc02d4681a.dir
-      size: 59671
+      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
+      size: 59903
       nfiles: 17
     params:
       params.yaml:
@@ -504,17 +504,6 @@ stages:
               - BRL
               - MXN
               - PLN
-            pooled_wide:
-              currencies:
-              - TRY
-              - BRL
-              - MXN
-              - PLN
-              - UAH
-              - KZT
-            ars:
-              currencies:
-              - ARS
             extended:
               currencies:
               - ARS
@@ -567,9 +556,6 @@ stages:
             small_b:
             - small_a
             - premium
-            model_b_ext:
-            - model_b
-            - commodities_ext
         sample:
           start: '2020-01-01'
           end: '2026-12-24'
@@ -577,16 +563,16 @@ stages:
     outs:
     - path: data/features/dataset.parquet
       hash: md5
-      md5: f5b1cb51c806310aace5955c62a3edb2
-      size: 6519836
+      md5: 2ac944cc25fe2f3dc4b093ba60c7f3b8
+      size: 6359691
     - path: data/features/dictionary.csv
       hash: md5
-      md5: d4ab801b75ce36378d4819940045e3ca
-      size: 14578
+      md5: 7a90f35c157f9e95f51ec7824fcfb99c
+      size: 13452
     - path: reports/features/features.json
       hash: md5
-      md5: 22adfe6c1ee66f64af3b596901b6b75e
-      size: 6857
+      md5: 8033c9c5370915586be398e51d6dc64d
+      size: 6557
   hypotheses:
     cmd: uv run fxstable hypotheses
     deps:
@@ -628,8 +614,8 @@ stages:
       size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 12976e76362b0e80f38735dc02d4681a.dir
-      size: 59671
+      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
+      size: 59903
       nfiles: 17
     params:
       params.yaml:
@@ -698,12 +684,12 @@ stages:
     deps:
     - path: data/features/dataset.parquet
       hash: md5
-      md5: f5b1cb51c806310aace5955c62a3edb2
-      size: 6519836
+      md5: 2ac944cc25fe2f3dc4b093ba60c7f3b8
+      size: 6359691
     - path: data/features/dictionary.csv
       hash: md5
-      md5: d4ab801b75ce36378d4819940045e3ca
-      size: 14578
+      md5: 7a90f35c157f9e95f51ec7824fcfb99c
+      size: 13452
     - path: data/features/hypotheses/monthly.parquet
       hash: md5
       md5: 631c4f78b286953bfb8366f7104bb6e3
@@ -718,24 +704,24 @@ stages:
       size: 238341
     - path: src/fxstable/features/hypotheses/specs.py
       hash: md5
-      md5: f5b6f352cde6b5e81418e66a7c9b17c7
-      size: 2044
+      md5: 2e80700d56700127de2f32b0be3c8d8d
+      size: 2214
     - path: src/fxstable/modeling/data.py
       hash: md5
-      md5: 8dbd90f52524888e5e32486d065d3256
-      size: 6896
+      md5: e17be6f790725db0e554b8c447e81514
+      size: 4741
     - path: src/fxstable/modeling/evaluation.py
       hash: md5
-      md5: af53bc5a8bf1c31b0f314f4060593cc6
-      size: 10228
+      md5: a873cd14cc79dd5897948f5ece51e675
+      size: 10239
     - path: src/fxstable/modeling/experiments.py
       hash: md5
-      md5: a051cd90795380f3e933f7806f6b6448
-      size: 17185
+      md5: 34ca90f266821e2d7a52f0874f9d0689
+      size: 17131
     - path: src/fxstable/modeling/metrics.py
       hash: md5
-      md5: a7a82057141632e1925d6bcd07621d71
-      size: 2402
+      md5: 09431f5598d0474bfa2e4c19f14a2377
+      size: 2417
     - path: src/fxstable/modeling/models.py
       hash: md5
       md5: 850661633b5d5ce6b932a0ef94769e78
@@ -855,8 +841,8 @@ stages:
       nfiles: 3
     - path: data/features
       hash: md5
-      md5: a5654f33b2c8adbeaf20f758a4cc20b6.dir
-      size: 9077710
+      md5: ee1d75ca1277b060d548efc840655cbd.dir
+      size: 8916439
       nfiles: 6
     - path: data/processed
       hash: md5
@@ -865,23 +851,23 @@ stages:
       nfiles: 14
     - path: src/fxstable/features
       hash: md5
-      md5: 12976e76362b0e80f38735dc02d4681a.dir
-      size: 59671
+      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
+      size: 59903
       nfiles: 17
     - path: src/fxstable/modeling
       hash: md5
-      md5: ca73b4f069224fc3a70ba36a670b580e.dir
-      size: 55003
+      md5: 5c21c29a8d2a384db130b973f9dcc22c.dir
+      size: 52820
       nfiles: 10
     - path: src/fxstable/report
       hash: md5
-      md5: 46ff74f16504675b99723c04eff0edbe.dir
-      size: 147386
+      md5: 5d92136ed9bf9dc9c7c5b9cdb11bca8a.dir
+      size: 138488
       nfiles: 15
     - path: src/fxstable/viz
       hash: md5
-      md5: b01cb43b29fb3609edb8b23eab0e72a8.dir
-      size: 25445
+      md5: a07fdf39daf0dfec7d546f019febcfcb.dir
+      size: 20213
       nfiles: 4
     params:
       params.yaml:
@@ -953,17 +939,6 @@ stages:
             - BRL
             - MXN
             - PLN
-          pooled_wide:
-            currencies:
-            - TRY
-            - BRL
-            - MXN
-            - PLN
-            - UAH
-            - KZT
-          ars:
-            currencies:
-            - ARS
           extended:
             currencies:
             - ARS
@@ -1022,13 +997,13 @@ stages:
     outs:
     - path: reports/thesis/figures
       hash: md5
-      md5: 5f6d30bef20d121500199ea23e663b56.dir
-      size: 6414847
-      nfiles: 69
+      md5: 373f58412ee9c49adea214685a2cb5af.dir
+      size: 3771236
+      nfiles: 39
     - path: reports/thesis/numbers.json
       hash: md5
-      md5: 6c24b5f69104475a164fd092cdb7ed34
-      size: 17681
+      md5: 52d15ca618ce13f5e4c70c39f5f3f9a1
+      size: 17484
     - path: reports/thesis/tables
       hash: md5
       md5: 0a9dbdd9ad220e71f1f507c101e8b7ca.dir

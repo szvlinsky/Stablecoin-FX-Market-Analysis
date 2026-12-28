@@ -111,28 +111,16 @@ def us_macro(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
     )  # fmt: skip
 
 
-def _commodities(
-    p: pd.DataFrame, cfg: FeaturesConfig, group: str, names: tuple[str, ...]
-) -> pd.DataFrame:
-    cols: dict[str, pd.Series] = {}
-    for name in names:
-        s = safe_log(p[f"yahoo_market_{name}"])
-        cols[f"{name}_ret_1"], cols[f"{name}_ret_short"] = s.diff(), s.diff(cfg.windows.short)
-    return _frame(group, cols)
-
-
 @feature_group(
     "commodities", requires=("yahoo_market_brent", "yahoo_market_gold", "yahoo_market_copper")
 )
 def commodities(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
     """Surowce: ropa, złoto, miedź (zwroty 1 dzień i okno krótkie)."""
-    return _commodities(p, cfg, "comm", ("brent", "gold", "copper"))
-
-
-@feature_group("commodities_ext", requires=("yahoo_market_soybean", "yahoo_market_coffee"))
-def commodities_ext(p: pd.DataFrame, cfg: FeaturesConfig) -> pd.DataFrame:
-    """Dodatkowe surowce rolne (soja, kawa), tylko do wyszukiwania modelu."""
-    return _commodities(p, cfg, "commx", ("soybean", "coffee"))
+    cols: dict[str, pd.Series] = {}
+    for name in ("brent", "gold", "copper"):
+        s = safe_log(p[f"yahoo_market_{name}"])
+        cols[f"{name}_ret_1"], cols[f"{name}_ret_short"] = s.diff(), s.diff(cfg.windows.short)
+    return _frame("comm", cols)
 
 
 @feature_group(

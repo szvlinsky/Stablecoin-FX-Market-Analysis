@@ -46,7 +46,7 @@ flowchart LR
 | **silver** | `select`, `standardize`, `panel` | Czas UTC, najnowsza wersja rekordu, flagi jakości, wybór giełd, panel dzienny *as-of* i osobne tabele do testów hipotez. | Nie poprawia wartości, tylko je oznacza. |
 | **gold** | `features`, `hypotheses` | Cechy i cele panelu dziennego oraz jedna tabela na każdy test. | Nie skaluje i nie dzieli danych na próby. |
 | **wyniki** | `evaluate` | Prognozy poza próbą, miary i parametry modeli A i B w każdym teście. | Nie zmienia danych ani cech. |
-| **raport** | `report` | Wszystkie tabele i rysunki pracy oraz liczby cytowane w tekście (`numbers.json`). | Nie stroi modeli, czyta gotowe prognozy. |
+| **raport** | `report` | Wszystkie tabele i rysunki pracy oraz liczby cytowane w tekście (`numbers.json`). | Nie stroi modeli, czyta gotowe prognozy i ich miary. |
 
 ## Uruchomienie
 

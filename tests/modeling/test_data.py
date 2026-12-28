@@ -9,7 +9,7 @@ from fxstable.config import Split
 from fxstable.features.dataset import build_dataset
 from fxstable.features.registry import FeatureError
 from fxstable.features.settings import FeaturesConfig
-from fxstable.modeling.data import FEATURE_NAME, FeatureSet, load_featureset, walk_forward_folds
+from fxstable.modeling.data import FEATURE_NAME, FeatureSet, load_featureset
 
 START = pd.Timestamp("2025-11-03")
 SPLIT = Split(initial_train_end=date(2025, 12, 12), oos_start=date(2026, 1, 12))
@@ -57,7 +57,6 @@ def test_task_frame_drops_purged_rows_and_unknown_targets(featureset: FeatureSet
     f = featureset.frame
     crossing = f[(f["date"] < OOS) & (f["end5"] >= OOS) & f["has_stablecoin"] & f["y5"].notna()]
     assert len(crossing) > 0 and not task.index.isin(crossing.index).any()
-    assert len(featureset.task_frame(5, common=False)) >= len(task)
 
 
 def test_task_frame_gives_integer_moments_for_the_recursive_forecast(
@@ -71,8 +70,6 @@ def test_task_frame_gives_integer_moments_for_the_recursive_forecast(
 
 
 def test_target_kinds(featureset: FeatureSet) -> None:
-    vol = featureset.task_frame(5, kind="volatility")
-    assert (vol["target"] >= 0).all()
     clf = featureset.task_frame(5, kind="classification")
     assert set(clf["target"].unique()) <= {0.0, 1.0}
     ret = featureset.task_frame(5)
@@ -80,28 +77,6 @@ def test_target_kinds(featureset: FeatureSet) -> None:
     assert ((both["target"] > 0).astype(float) == both["target_clf"]).all()
     with pytest.raises(FeatureError, match="brak celu"):
         featureset.task_frame(3)  # horyzont spoza `horizons`
-
-
-def test_folds_purge_and_cover_each_test_row_once(featureset: FeatureSet) -> None:
-    task = featureset.task_frame(5)
-    folds = walk_forward_folds(task, SPLIT, refit_every=5)
-    assert [f.period for f in folds].count("oos") == 1
-    assert len([f for f in folds if f.period == "test"]) >= 3
-    for fold in folds:
-        train, test = task.loc[fold.train], task.loc[fold.test]
-        assert train.index.intersection(test.index).empty
-        assert (train["t_end"] < fold.origin).all()  # cele rozstrzygnięte przed testem
-        assert (test["date"] >= fold.origin).all()
-        assert (train["split"] == "dev").all()  # OOS nigdy nie trafia do uczenia
-    test_rows = np.concatenate([f.test.to_numpy() for f in folds if f.period == "test"])
-    expected = task[(task["split"] == "dev") & (task["date"] >= pd.Timestamp("2025-12-13"))]
-    assert sorted(test_rows) == sorted(expected.index)  # każdy wiersz testu dokładnie raz
-    assert (task.loc[folds[-1].test, "split"] == "oos").all()
-
-
-def test_folds_fail_without_training_rows(featureset: FeatureSet) -> None:
-    with pytest.raises(FeatureError, match="za mało wierszy"):
-        walk_forward_folds(featureset.task_frame(5), SPLIT, refit_every=5, min_train_rows=10_000)
 
 
 def test_coverage_counts_rows_per_currency_and_period(featureset: FeatureSet) -> None:

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pandas as pd
 
-from fxstable.features.hypotheses.inputs import DAY, HOUR, LEVEL_WINDOW, Tables, ordinals
+from fxstable.features.hypotheses.inputs import (
+    DAY,
+    HOUR,
+    LEVEL_WINDOW,
+    Tables,
+    official_rate,
+    ordinals,
+    p2p_prices,
+)
 from fxstable.features.ops import excess, known_at, pct_log
 from fxstable.features.settings import HypothesesConfig
 
@@ -36,12 +44,9 @@ def official_table(
 ) -> pd.DataFrame:
     """Tabela `official`. Nowy kurs dotyczy dni od wtorku do soboty; pozostałe go powtarzają."""
     test = cfg.official
-    fixings, p2p = silver["official_fixings"], silver["p2p_prices"]
-    rate = fixings[(fixings["source"] == test.source) & (fixings["currency"] == test.currency)]
-    offers = p2p[(p2p["platform"] == test.platform) & (p2p["fiat"] == test.currency)]
     panel = official_panel(
-        rate.set_index("date")["rate"],
-        offers.set_index("available_at_utc")["mid"],
+        official_rate(silver, test.source, test.currency),
+        p2p_prices(silver, test.platform, test.currency),
         hour_utc=test.origin_hour_utc if hour_utc is None else hour_utc,
         lead_days=lead_days,
     )

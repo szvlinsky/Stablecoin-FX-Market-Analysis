@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score  # type: ignore[import-untyped]
 
-from fxstable.modeling.evaluation import bootstrap_r2, diebold_mariano, r2_oos, recursive_forecast
+from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast
 from fxstable.modeling.experiments import Task, pooled_task
-from fxstable.modeling.metrics import clark_west, holm, rmse_vs_rw
+from fxstable.modeling.metrics import clark_west
 from fxstable.modeling.models import linear
 from fxstable.modeling.settings import ExperimentName
 from fxstable.report.explain import mean_abs_shap
@@ -81,7 +81,7 @@ def _pair(panel: pd.DataFrame, pair: dict[str, pd.Series], begin: int, h: int) -
     y, dates, first, second = (
         column[done] for column in (panel["target"], panel["origin"], pair["A"], pair["B"])
     )
-    p_value = clark_west(y, first, second, dates, h - 1)[1]
+    p_value = clark_west(y, first, second, dates, horizon=h)[1]
     return [r2_oos(y, 0 * y, first), r2_oos(y, 0 * y, second), p_value]
 
 
@@ -102,36 +102,22 @@ def _overview(panel: DailyPanel) -> pd.DataFrame:
     return table.astype({"Dni do 2024 r.": int, "Dni w teście": int})
 
 
-def _returns(panel: DailyPanel) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Tabela wyników oraz zmniejszenie błędu modelu B względem A z przedziałem."""
-    rows: list[dict[str, Any]] = []
-    gains: dict[str, dict[str, float]] = {}
-    for h, test in panel.returns.items():
-        y, dates, rw = test["target"], test["origin"], test["rw"]
-        for model in MODELS:
-            first, second = test[f"{model}_A"], test[f"{model}_B"]
-            low, high = bootstrap_r2(y, first, second, test["cluster"])
-            gains[f"{model}, {h} dni" if h > 1 else f"{model}, 1 dzień"] = {
-                "r2_oos": 100 * r2_oos(y, first, second),
-                "ci_low": 100 * low,
-                "ci_high": 100 * high,
-            }
-            rows.append(
-                {
-                    "Horyzont (dni)": h,
-                    "Model": model,
-                    "R² A": r2_oos(y, rw, first),
-                    "R² B": r2_oos(y, rw, second),
-                    "RMSE B / RMSE błądzenia": rmse_vs_rw(y, second),
-                    "p DM (B a błądzenie)": diebold_mariano(y, rw, second, dates, h)[1],
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, h)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, h - 1)[1],
-                }
-            )
-    table = pd.DataFrame(rows)
-    table["p CW po korekcie Holma"] = holm(table["p CW (B a A)"])
-    table["Obserwacje"] = [len(test) for test in panel.returns.values() for _ in MODELS]
-    return table, pd.DataFrame(gains).T
+def _returns(data: Inputs) -> pd.DataFrame:
+    saved = data.measures("daily").sort_values(["horizon", "model"], ignore_index=True)
+    return pd.DataFrame(
+        {
+            "Horyzont (dni)": saved["horizon"],
+            "Model": saved["model"],
+            "R² A": saved["r2_a"],
+            "R² B": saved["r2_b"],
+            "RMSE B / RMSE błądzenia": np.sqrt(1 - saved["r2_b"]),
+            "p DM (B a błądzenie)": saved["p_dm_b_vs_rw"],
+            "p DM (B a A)": saved["p_dm_b_vs_a"],
+            "p CW (B a A)": saved["p_cw"],
+            "p CW po korekcie Holma": saved["p_cw_holm"],
+            "Obserwacje": saved["n"],
+        }
+    )
 
 
 def _directions(panel: DailyPanel) -> pd.DataFrame:
@@ -142,7 +128,7 @@ def _directions(panel: DailyPanel) -> pd.DataFrame:
         for model in MODELS:
             signals = {version: test[f"{model}_{version}"] for version in "AB"}
             statistic, p_value = diebold_mariano(
-                test["target"], signals["A"], signals["B"], test["origin"], h
+                test["target"], signals["A"], signals["B"], test["origin"], horizon=h
             )
             row: dict[str, Any] = {"Horyzont (dni)": h, "Model": model}
             for version, signal in signals.items():
@@ -168,7 +154,7 @@ def _lira(panel: DailyPanel) -> pd.DataFrame:
                 y, first, second = group["target"], group[f"{model}_A"], group[f"{model}_B"]
                 row[f"{label}: R² A"] = r2_oos(y, group["rw"], first)
                 row[f"{label}: R² B"] = r2_oos(y, group["rw"], second)
-                p_value = diebold_mariano(y, first, second, group["origin"], h)[1]
+                p_value = diebold_mariano(y, first, second, group["origin"], horizon=h)[1]
                 row[f"{label}: p DM (B a A)"] = p_value
             rows.append(row)
     return pd.DataFrame(rows)
@@ -247,14 +233,12 @@ def _quotes(
     panel: DailyPanel,
     overview: pd.DataFrame,
     returns: pd.DataFrame,
-    reduction: pd.DataFrame,
     direction: pd.DataFrame,
 ) -> Quotes:
     change, sign = returns.set_index(KEYS), direction.set_index(KEYS)
     small = {version: panel.data.store.columns(f"small_{version}") for version in "ab"}
     task, inside = panel.tasks[1], sign[INSIDE]
     worse = sign[(sign["DM (B a A)"] < 0) & (sign["p DM (B a A)"] < 0.05)]
-    last = [name for name in reduction.index if name.endswith("21 dni")]
     return {
         "premia MXN (%)": (overview.loc["MXN", "Mediana premii (%)"], 2),
         "premia BRL (%)": (overview.loc["BRL", "Mediana premii (%)"], 2),
@@ -271,10 +255,6 @@ def _quotes(
         "OLS 21 dni A, R²": (change.loc[(21, "OLS"), "R² A"], 3),
         "OLS 21 dni B, R²": (change.loc[(21, "OLS"), "R² B"], 3),
         "XGBoost 21 dni B, R²": (change.loc[(21, "XGBoost"), "R² B"], 3),
-        "XGBoost 21 dni, mniejszy błąd (%)": (reduction.loc["XGBoost, 21 dni", "r2_oos"], 1),
-        "górna granica poprawy, 1 i 5 dni (%)": (reduction.drop(last)["ci_high"].max(), 1),
-        "górna granica poprawy, 21 dni (%)": (reduction.loc[last, "ci_high"].max(), 1),
-        "przypadki z przedziałem powyżej zera": ((reduction["ci_low"] > 0).sum(), 0),
         "AUC najniższe, 1 dzień": (sign.loc[1, ["AUC A", "AUC B"]].min(axis=None), 2),
         "AUC najwyższe": (sign[["AUC A", "AUC B"]].max(axis=None), 2),
         "AUC w walucie, 1 dzień, od": (inside.loc[1].min(axis=None), 2),
@@ -292,24 +272,13 @@ def build(data: Inputs, out: Output) -> None:
     overview = _overview(panel)
     out.table("3_1_waluty", overview.rename_axis("Waluta").reset_index())
 
-    returns, reduction = _returns(panel)
+    returns = _returns(data)
     three = {str(c): 3 for c in returns if str(c).startswith(("R²", "RMSE", "p "))}
     out.table("3_2_zmiana_kursu", returns, digits=three)
-    out.figure(
-        "3_1_model_b_a_model_a",
-        charts.forest(
-            reduction,
-            title="Błąd prognozy modelu B względem modelu A",
-            subtitle="Zmniejszenie średniego błędu kwadratowego, %; dodatnie = B lepszy; "
-            "odcinki: przedział 90%",
-            source="opracowanie własne.",
-            digits=1,
-        ),
-    )
     direction = _directions(panel)
     hits = {"Trafność A (%)": 1, "Trafność B (%)": 1, "Zawsze „osłabienie” (%)": 1}
     out.table("3_3_kierunek", direction, digits={"p DM (B a A)": 3, **hits})
-    out.quote(section, _quotes(panel, overview, returns, reduction, direction))
+    out.quote(section, _quotes(panel, overview, returns, direction))
 
     lira = _lira(panel)
     out.table("3_4_lira", lira, digits=3)

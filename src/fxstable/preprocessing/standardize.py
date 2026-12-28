@@ -18,6 +18,17 @@ if TYPE_CHECKING:
 NS_UTC: Final = "datetime64[ns, UTC]"
 CAP_SLACK_DAYS = 10  # tolerancja przy ocenie, że długość serii wynika z limitu giełdy
 
+# Tabela raw -> źródło w nazwie, kolumna z nazwą serii (albo stała nazwa), uśredniane kolumny.
+REFERENCE_SOURCES: Final[dict[str, tuple[str, str, tuple[str, ...]]]] = {
+    "yahoo_market": ("yahoo_market", "series", ("close",)),
+    "fred": ("fred", "series_id", ("value",)),
+    "defillama_stablecoins": ("defillama", "series", ("circulating_usd",)),
+    "bluelytics": ("bluelytics", "rate_type", ("value_buy", "value_sell")),
+    "fear_greed": ("fear_greed", "index", ("value",)),
+    "bis_policy_rates": ("bis", "area", ("value",)),
+    "argentina_rates": ("argentina", "series", ("value",)),
+}
+
 
 def _log_return(close: pd.Series, keys: list[pd.Series]) -> pd.Series:
     positive = close.where(close > 0)
@@ -109,54 +120,21 @@ def standardize_fx(fx: pd.DataFrame, flags: FlagsConfig) -> pd.DataFrame:
 def standardize_reference(frames: Mapping[str, pd.DataFrame], flags: FlagsConfig) -> pd.DataFrame:
     """Dane referencyjne w jednej tabeli długiej: name, source, date, value, available_at_utc.
 
-    Źródła: yahoo_market (close), fred (value), defillama (circulating_usd), bluelytics
-    (średnia kupna i sprzedaży), fear_greed (value), bis_policy_rates (stopa polityki; nazwa
-    `bis_<obszar>`), argentina_rates (stopa depozytowa, MEP, CCL). Flagi:
-    nonpositive oraz jump (tylko kontrakty terminowe).
+    Nazwa to `<źródło>_<seria>`. Flagi: nonpositive oraz jump (tylko kontrakty terminowe).
     """
-    parts: list[pd.DataFrame] = []
-
-    def add(
-        source: str, series: pd.Series, date: pd.Series, value: pd.Series, avail: pd.Series
-    ) -> None:
-        parts.append(
-            pd.DataFrame(
-                {
-                    "source": source,
-                    "series": series.astype(str),
-                    "date": pd.to_datetime(date).dt.normalize(),
-                    "value": value.astype(float),
-                    "available_at_utc": avail.astype(NS_UTC),
-                }
-            )
+    parts = [
+        pd.DataFrame(
+            {
+                "source": source,
+                "series": frame[series].astype(str) if series in frame else series,
+                "date": pd.to_datetime(frame["date"]).dt.normalize(),
+                "value": frame[list(values)].mean(axis=1, skipna=False).astype(float),
+                "available_at_utc": frame["available_at_utc"].astype(NS_UTC),
+            }
         )
-
-    market = frames.get("yahoo_market")
-    if market is not None and not market.empty:
-        add("yahoo_market", market["series"], market["date"], market["close"],
-            market["available_at_utc"])  # fmt: skip
-    fred = frames.get("fred")
-    if fred is not None and not fred.empty:
-        add("fred", fred["series_id"], fred["date"], fred["value"], fred["available_at_utc"])
-    llama = frames.get("defillama_stablecoins")
-    if llama is not None and not llama.empty:
-        add("defillama", llama["series"], llama["date"], llama["circulating_usd"],
-            llama["available_at_utc"])  # fmt: skip
-    blue = frames.get("bluelytics")
-    if blue is not None and not blue.empty:
-        mid = (blue["value_buy"] + blue["value_sell"]) / 2
-        add("bluelytics", blue["rate_type"], blue["date"], mid, blue["available_at_utc"])
-    sentiment = frames.get("fear_greed")
-    if sentiment is not None and not sentiment.empty:
-        add("fear_greed", pd.Series("index", index=sentiment.index), sentiment["date"],
-            sentiment["value"], sentiment["available_at_utc"])  # fmt: skip
-    policy = frames.get("bis_policy_rates")
-    if policy is not None and not policy.empty:
-        add("bis", policy["area"], policy["date"], policy["value"], policy["available_at_utc"])
-    argentina = frames.get("argentina_rates")
-    if argentina is not None and not argentina.empty:
-        add("argentina", argentina["series"], argentina["date"], argentina["value"],
-            argentina["available_at_utc"])  # fmt: skip
+        for table, (source, series, values) in REFERENCE_SOURCES.items()
+        if (frame := frames.get(table)) is not None and not frame.empty
+    ]
     if not parts:
         return REFERENCE_DAILY.empty()
 

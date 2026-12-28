@@ -8,12 +8,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed  # type: ignore[import-untyped]
-from sklearn.linear_model import LinearRegression  # type: ignore[import-untyped]
 
 from fxstable.features.hypotheses.inputs import usdt_prices
 from fxstable.features.hypotheses.overnight import overnight_panel, session_days
 from fxstable.features.hypotheses.specs import TABLES
-from fxstable.features.ops import known_at
+from fxstable.features.ops import known_at, pct_log
 from fxstable.features.timing import timing_profile
 from fxstable.modeling.evaluation import (
     clustered_ols,
@@ -22,7 +21,8 @@ from fxstable.modeling.evaluation import (
     recursive_forecast,
     score,
 )
-from fxstable.modeling.metrics import clark_west, holm
+from fxstable.modeling.metrics import clark_west
+from fxstable.modeling.models import linear
 from fxstable.report.explain import mean_abs_shap
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
@@ -99,7 +99,7 @@ def three_feature_forecast(
     panel = panel.dropna(subset=["target", *THREE]).reset_index(drop=True)
     panel["rw"], panel["month"] = 0.0, panel["date"].dt.to_period("M").astype(str)
     panel["forecast"] = recursive_forecast(
-        panel, "target", THREE, LinearRegression, start=RESTART, min_train=100
+        panel, "target", THREE, linear, start=RESTART, min_train=100
     )
     return panel[panel["origin"] >= RESTART]
 
@@ -156,18 +156,6 @@ def _prices_of_dollar(market: Market, out: Output) -> None:
             )
             for name in ("MEP", "CCL", "blue")
         }
-    )
-    out.figure(
-        "6_2_godzina_notowania",
-        charts.curve(
-            profile,
-            title="O której godzinie zapisywane są kursy argentyńskie",
-            subtitle="Korelacja dziennej zmiany kursu z dobową zmianą USDT/ARS; dane do 2024 r.",
-            source="Binance, argentinadatos, Bluelytics; opracowanie własne.",
-            colors=COLORS,
-            xlabel="Godzina UTC końca doby (24 = północ po dniu notowania)",
-            reference=(20, "zamknięcie BYMA"),
-        ),
     )
     earliest, latest = medians.iloc[0], medians.iloc[2]
     out.quote(
@@ -232,66 +220,41 @@ def overnight_forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]
     return found
 
 
-def _main(panels: Mapping[str, tuple[pd.DataFrame, list[str]]], start: int) -> pd.DataFrame:
+def _main(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) -> pd.DataFrame:
+    saved = data.measures("overnight").set_index(["task", "model"]).to_dict("index")
     rows = []
     for rate, (panel, _) in panels.items():
-        test = panel[panel["origin"] >= start]
-        y, rw, dates = test["target"], test["rw"], test["origin"]
+        test = panel.dropna(subset=["OLS_B"])
         for model in MODELS:
-            first, second = test[f"{model}_A"], test[f"{model}_B"]
-            full = score(test, "target", "rw", f"{model}_B", horizon=1, cluster="month")
-            low, high = (theme.number(full[name]) for name in ("ci_low", "ci_high"))
+            row = saved[(rate.lower(), model)]
+            hits = np.sign(test[f"{model}_B"]) == np.sign(test["target"])
+            low, high = (theme.number(row[name]) for name in ("r2_b_low", "r2_b_high"))
             rows.append(
                 {
                     "Kurs": rate,
                     "Model": model,
-                    "R² A": r2_oos(y, rw, first),
-                    "R² B": full["r2_oos"],
+                    "R² A": row["r2_a"],
+                    "R² B": row["r2_b"],
                     "90% przedział B": f"{low} do {high}",
-                    "p DM (B a błądzenie losowe)": full["p"],
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, 1)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, 0)[1],
-                    "Trafny kierunek B (%)": 100 * np.mean(np.sign(second) == np.sign(y)),
-                    "Sesje": len(test),
+                    "p DM (B a błądzenie losowe)": row["p_dm_b_vs_rw"],
+                    "p DM (B a A)": row["p_dm_b_vs_a"],
+                    "p CW (B a A)": row["p_cw"],
+                    "p CW po korekcie Holma": row["p_cw_holm"],
+                    "Trafny kierunek B (%)": 100 * hits.mean(),
+                    "Sesje": row["n"],
                 }
             )
-    table = pd.DataFrame(rows)
-    place = list(table.columns).index("p CW (B a A)") + 1
-    table.insert(place, "p CW po korekcie Holma", holm(table["p CW (B a A)"]))
-    return table
+    return pd.DataFrame(rows)
 
 
 def _main_results(data: Inputs, market: Market, out: Output) -> None:
     panels = overnight_forecasts(data)
-    main = _main(panels, market.start)
+    main = _main(data, panels)
     three = {str(c): 3 for c in main if str(c).startswith("p ")}
     out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
-    out.figure(
-        "6_4_modele",
-        charts.dumbbell(
-            main.set_index(main["Kurs"] + ", " + main["Model"]),
-            "R² A",
-            "R² B",
-            title="Prognozy przed otwarciem giełdy z ceną USDT i bez niej",
-            subtitle="R² poza próbą względem błądzenia losowego",
-            source="opracowanie własne.",
-            names=("model A: tylko rynek lokalny", "model B: także USDT"),
-            roles=("model_a", "model_b"),
-        ),
-    )
     panel, columns = panels["MEP"]
     blocks = data.chosen("overnight", 1, "mep", "XGBoost", "B")
     importance = mean_abs_shap(panel, columns, blocks).rename(index=FEATURES)
-    out.figure(
-        "6_7_shap",
-        charts.bars(
-            importance.sort_values(ascending=False),
-            title="Znaczenie cech modelu XGBoost",
-            subtitle="Średnia |SHAP| w okresie testowym, punkty procentowe; MEP, model B",
-            source="opracowanie własne.",
-            digits=2,
-        ),
-    )
     best = main[main["Model"] == "OLS"].set_index("Kurs")
     test = panel[panel["origin"] >= market.start]
     spread = test.groupby(test["date"].dt.year)["target"].std()
@@ -395,23 +358,6 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     )
     out.table("6_4_najlepsze_dni", top_days, digits=1)
 
-    years_shown = [label for label in shown.index if str(label).isdigit()]
-    order = ["2024 (przed testem)", *years_shown, "po weekendzie lub święcie", "po jednej nocy"]
-    plotted = when[when["Próba"].isin(order)]
-    plotted = plotted.sort_values("Próba", key=lambda s: s.map(order.index), kind="stable")
-    labels = plotted["Próba"] + ", " + plotted["Kurs"]
-    out.figure(
-        "6_6_kiedy_pomaga",
-        charts.forest(
-            plotted.assign(role=plotted["Kurs"].str.lower()).set_index(labels),
-            title="Dokładność prognozy według okresu i długości przerwy",
-            subtitle="R² poza próbą, OLS z trzema cechami; podział według przerwy: okres testowy; "
-            "odcinki: przedział 90%",
-            source="opracowanie własne.",
-            role="role",
-            names={"mep": "MEP", "ccl": "CCL"},
-        ),
-    )
     out.quote(
         SECTION,
         {
@@ -436,17 +382,17 @@ def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
         )
         for currency, name in REGION.items():
             prices = usdt_prices(data.silver, currency, "crypto_hourly")
-            before, after = (known_at(prices, at, 4 * HOUR).to_numpy() for at in (close, morning))
-            panel[name] = np.r_[np.nan, 100 * np.log(after / before)]
+            before, after = (
+                pct_log(known_at(prices, at, 4 * HOUR)).to_numpy() for at in (close, morning)
+            )
+            panel[name] = np.r_[np.nan, after - before]
         panel = panel.dropna(subset=["target", *THREE, *REGION.values()]).reset_index(drop=True)
         for label, base in {
             "ostatnia zmiana kursu": ["lag"],
             "ostatnia zmiana kursu oraz BRL i MXN": ["lag", *REGION.values()],
         }.items():
             first, second = (
-                recursive_forecast(
-                    panel, "target", names, LinearRegression, start=RESTART, min_train=100
-                )
+                recursive_forecast(panel, "target", names, linear, start=RESTART, min_train=100)
                 for names in (base, [*base, "night", "gap"])
             )
             test = panel["origin"] >= market.start
@@ -458,8 +404,8 @@ def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
                     "Zmienne modelu A": label,
                     "R² A": r2_oos(y, 0 * y, first),
                     "R² B": r2_oos(y, 0 * y, second),
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, 1)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, 0)[1],
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, horizon=1)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, horizon=1)[1],
                     "Sesje": len(y),
                 }
             )
@@ -478,7 +424,7 @@ def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
 
 def _who_adjusts(market: Market, out: Output) -> None:
     """Czy lukę między USDT a kursem lokalnym zamyka następna zmiana kursu, czy USDT."""
-    level = market.daily.apply(lambda prices: 100 * np.log(prices))
+    level = market.daily.apply(pct_log)
     rows = []
     for rate in RATES:
         gap = level["USDT"] - level[rate]
@@ -534,12 +480,12 @@ def weekends(data: Inputs) -> pd.DataFrame:
         rate = fixings[(fixings["source"] == "ecb") & (fixings["currency"] == currency)]
         rate = rate.sort_values("date").reset_index(drop=True)
         rate["next"], rate["break"] = rate["rate"].shift(-1), rate["date"].shift(-1) - rate["date"]
-        friday = (rate["date"].dt.dayofweek == 4) & (rate["break"] == pd.Timedelta(days=3))
+        friday = (rate["date"].dt.day_of_week == 4) & (rate["break"] == pd.Timedelta(days=3))
         rate = rate[friday & (rate["quoted_to_utc"] >= prices.index[0])]
         days = pd.DatetimeIndex(rate["date"])
         closing = days.tz_localize("UTC") + 21 * HOUR
         fixing, start, end = (
-            100 * np.log(known_at(prices, moment, 3 * HOUR).to_numpy())
+            pct_log(known_at(prices, moment, 3 * HOUR)).to_numpy()
             for moment in (pd.DatetimeIndex(rate["quoted_to_utc"]), closing, closing + 47 * HOUR)
         )
         parts.append(
@@ -547,7 +493,7 @@ def weekends(data: Inputs) -> pd.DataFrame:
                 {
                     "currency": currency,
                     "date": days,
-                    "target": 100 * np.log(rate["next"] / rate["rate"]).to_numpy(),
+                    "target": pct_log(rate["next"] / rate["rate"]).to_numpy(),
                     "friday": start - fixing,
                     "weekend": end - start,
                     "origin": [day.toordinal() + 2 for day in days],
@@ -566,7 +512,7 @@ def weekend_forecasts(weeks: pd.DataFrame) -> pd.DataFrame:
     done = weeks.copy()
     for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
         done[version] = recursive_forecast(
-            done, "target", used, LinearRegression, start=RESTART, min_train=40
+            done, "target", used, linear, start=RESTART, min_train=40
         )
     return done.dropna(subset=["B"])
 
@@ -590,7 +536,7 @@ def _open_markets(data: Inputs, out: Output) -> None:
                 "p (weekend)": fit.loc["weekend", "p"],
                 "R² A": r2_oos(y, rw, test["A"]),
                 "R² B": r2_oos(y, rw, test["B"]),
-                "p CW (B a A)": clark_west(y, test["A"], test["B"], test["origin"], 0)[1],
+                "p CW (B a A)": clark_west(y, test["A"], test["B"], test["origin"], horizon=1)[1],
                 "Weekendy w teście": len(test),
             }
         )

@@ -47,7 +47,7 @@ src/fxstable/
   modeling/         dostęp do gold, modele, strojenie, ocena prognoz, eksperymenty, MLflow
   report/           tabele, rysunki i liczby pracy; powtórzenie badania na nowszych danych
   audit/            kontrole na prawdziwych danych
-  viz/              wspólny motyw wykresów i tabel dla notatników
+  viz/              wspólny motyw wykresów i tabel raportu
 tests/              testy w układzie zgodnym z src
 ```
 

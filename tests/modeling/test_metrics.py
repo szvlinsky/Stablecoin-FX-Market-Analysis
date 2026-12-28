@@ -28,9 +28,9 @@ def test_clark_west_detects_real_signal_but_not_noise() -> None:
     signal = pd.Series(rng.normal(size=n))
     y = 0.5 * signal + pd.Series(rng.normal(size=n))
     zero = pd.Series(np.zeros(n))
-    t, p = clark_west(y, zero, 0.5 * signal, dates, lag=0)
+    t, p = clark_west(y, zero, 0.5 * signal, dates, horizon=1)
     assert t > 3 and p < 0.01
-    t, p = clark_west(y, zero, pd.Series(rng.normal(scale=0.5, size=n)), dates, lag=0)
+    t, p = clark_west(y, zero, pd.Series(rng.normal(scale=0.5, size=n)), dates, horizon=1)
     assert p > 0.05
 
 

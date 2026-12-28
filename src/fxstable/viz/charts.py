@@ -6,9 +6,7 @@ Nowy wykres w pracy = wybór formy stąd, a nie nowy kod matplotlib w notatniku:
 * `forest`     oszacowania z przedziałami ufności (współczynniki, R²OOS);
 * `dumbbell`   dwa stany tej samej jednostki (np. przed synchronizacją i po niej);
 * `bars`       porównanie wielkości między kategoriami;
-* `paths`      ścieżki wokół zdarzenia: pojedyncze przypadki i mediana, panele obok siebie;
-* `curve`      zależność od parametru, z zaznaczonym punktem odniesienia;
-* `coverage`   zakres dostępności danych.
+* `curve`      zależność od parametru, z zaznaczonym punktem odniesienia.
 """
 
 from __future__ import annotations
@@ -77,10 +75,9 @@ def lines(
     unit: str = "",
     zero: bool = False,
     events: Mapping[str, str] | None = None,
-    height: float = 3.2,
 ) -> Figure:
     """Serie w czasie. `events`: data -> krótki opis pionowej linii odniesienia."""
-    fig, ax = theme.figure(height)
+    fig, ax = theme.figure(3.2)
     palette = colors or dict(zip(frame.columns, theme.SERIES, strict=False))
     ends = {}
     for name in frame.columns:
@@ -124,22 +121,25 @@ def forest(
     subtitle: str = "",
     source: str = "",
     estimate: str = "r2_oos",
-    low: str = "ci_low",
-    high: str = "ci_high",
     role: str | None = None,
     names: Mapping[str, str] | None = None,
     digits: int = 2,
-    height: float | None = None,
 ) -> Figure:
     """Oszacowania z przedziałami. Indeks tabeli = etykiety, `role` = kolumna z kluczem ROLES."""
     rows = len(table)
-    fig, ax = theme.figure(height or 1.25 + 0.27 * rows)
+    fig, ax = theme.figure(1.25 + 0.27 * rows)
     seen: set[str] = set()
     for position, (_, row) in enumerate(table.iterrows()):
         key = str(row[role]) if role else "model_b"
         color = theme.ROLES[key]
-        if pd.notna(row[low]) and pd.notna(row[high]):
-            ax.plot([row[low], row[high]], [position] * 2, color=color, linewidth=1.8, alpha=0.55)
+        if pd.notna(row["ci_low"]) and pd.notna(row["ci_high"]):
+            ax.plot(
+                [row["ci_low"], row["ci_high"]],
+                [position] * 2,
+                color=color,
+                linewidth=1.8,
+                alpha=0.55,
+            )
         label = (names or {}).get(key) if key not in seen else None
         seen.add(key)
         ax.plot(
@@ -152,7 +152,7 @@ def forest(
             markeredgewidth=1.2,
             label=label,
         )
-        edge = row[high] if pd.notna(row[high]) else row[estimate]
+        edge = row["ci_high"] if pd.notna(row["ci_high"]) else row[estimate]
         ax.annotate(
             theme.number(float(row[estimate]), digits),
             xy=(max(float(edge), float(row[estimate])), position),
@@ -183,14 +183,13 @@ def dumbbell(
     subtitle: str = "",
     source: str = "",
     names: tuple[str, str],
-    roles: tuple[str, str] = ("naive", "aligned"),
     digits: int = 2,
 ) -> Figure:
     """Dwa stany tej samej jednostki połączone odcinkiem."""
     fig, ax = theme.figure(1.35 + 0.29 * len(table))
     rows = np.arange(len(table))
     ax.hlines(rows, table[first], table[second], color=theme.GRID, linewidth=3, zorder=1)
-    for column, name, role in zip((first, second), names, roles, strict=True):
+    for column, name, role in zip((first, second), names, ("naive", "aligned"), strict=True):
         ax.scatter(
             table[column],
             rows,
@@ -258,43 +257,6 @@ def bars(
     return theme.finish(fig, title, subtitle=subtitle, source=source)
 
 
-def paths(
-    groups: Mapping[str, pd.DataFrame],
-    *,
-    title: str,
-    subtitle: str = "",
-    source: str = "",
-    colors: Mapping[str, str],
-    xlabel: str = "",
-    digits: int = 0,
-    unit: str = "",
-    label_last: int = 3,
-    height: float = 3.3,
-) -> Figure:
-    """Ścieżki wokół zdarzenia. Kolumny ramki = przypadki, indeks = czas względem zdarzenia."""
-    fig, axes = theme.figure(height, cols=len(groups), sharey=True, squeeze=False)
-    for ax, (name, frame) in zip(axes[0], groups.items(), strict=True):
-        ax.plot(frame.index, frame.to_numpy(), color=theme.NEUTRAL, linewidth=0.9, alpha=0.75)
-        ax.plot(frame.index, frame.median(axis=1), color=colors[name], linewidth=2.6)
-        ax.axvline(0, color=theme.MUTED, linewidth=1.0, linestyle=(0, (6, 4)))
-        for case in frame.max().sort_values(ascending=False).index[:label_last]:
-            peak = float(frame[case].idxmax())
-            share = (peak - frame.index.min()) / (frame.index.max() - frame.index.min())
-            ax.annotate(
-                str(case),
-                xy=(peak, float(frame[case].max())),
-                xytext=(0, 4),
-                textcoords="offset points",
-                ha="left" if share < 0.25 else "right" if share > 0.75 else "center",
-                fontsize=7.5,
-                color=theme.MUTED,
-            )
-        ax.set_title(f"{name} (n = {frame.shape[1]})")
-        ax.set_xlabel(xlabel)
-        theme.polish_axis(ax, y=digits, unit=unit)
-    return theme.finish(fig, title, subtitle=subtitle, source=source)
-
-
 def curve(
     frame: pd.DataFrame,
     *,
@@ -305,11 +267,9 @@ def curve(
     reference: tuple[float, str] | None = None,
     colors: Mapping[str, str] | None = None,
     digits: int = 1,
-    unit: str = "",
-    height: float = 3.2,
 ) -> Figure:
     """Zależność od parametru liczbowego (indeks ramki); `reference` = (wartość, opis)."""
-    fig, ax = theme.figure(height)
+    fig, ax = theme.figure(3.2)
     palette = colors or dict(zip(frame.columns, theme.SERIES, strict=False))
     ends = {}
     for name in frame.columns:
@@ -330,41 +290,7 @@ def curve(
         )
     ax.set_xlabel(xlabel)
     ax.margins(x=0.01, y=0.12 if reference else 0.05)
-    theme.polish_axis(ax, y=digits, unit=unit)
+    theme.polish_axis(ax, y=digits)
     if len(frame.columns) > 1:
         _end_labels(ax, ends, {str(name): color for name, color in palette.items()})
-    return theme.finish(fig, title, subtitle=subtitle, source=source)
-
-
-def coverage(
-    table: pd.DataFrame,
-    *,
-    title: str,
-    subtitle: str = "",
-    source: str = "",
-    start: str = "start",
-    end: str = "end",
-    role: str | None = None,
-    names: Mapping[str, str] | None = None,
-) -> Figure:
-    """Zakres dostępności danych: jeden odcinek na serię, od pierwszej do ostatniej obserwacji."""
-    fig, ax = theme.figure(1.2 + 0.23 * len(table))
-    seen: set[str] = set()
-    for row, (_, item) in enumerate(table.iterrows()):
-        key = str(item[role]) if role else "model_b"
-        label = (names or {}).get(key) if key not in seen else None
-        seen.add(key)
-        span = [pd.Timestamp(item[start]), pd.Timestamp(item[end])]
-        ax.plot(span, [row, row], color=theme.ROLES[key], linewidth=6, label=label)
-    ax.set_yticks(range(len(table)), [str(name) for name in table.index], color=theme.INK)
-    ax.set_ylim(len(table) - 0.4, -0.6)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    theme.date_axis(ax)
-    if names and len(seen) > 1:
-        legend = ax.legend(
-            loc="lower left", bbox_to_anchor=(0, 1.0), ncols=len(seen), borderaxespad=0
-        )
-        for handle in legend.legend_handles:
-            handle.set_linewidth(4)
     return theme.finish(fig, title, subtitle=subtitle, source=source)

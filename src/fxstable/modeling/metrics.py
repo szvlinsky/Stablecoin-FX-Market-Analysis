@@ -31,7 +31,7 @@ def newey_west_t(x: Array, lag: int) -> float:
 
 
 def clark_west(
-    y: pd.Series, small: pd.Series, large: pd.Series, dates: pd.Series, lag: int
+    y: pd.Series, small: pd.Series, large: pd.Series, dates: pd.Series, *, horizon: int
 ) -> tuple[float, float]:
     """Test Clarka-Westa: czy model `large` (zagnieżdżający `small`) jest dokładniejszy.
 
@@ -41,7 +41,7 @@ def clark_west(
     """
     adjusted = (y - small) ** 2 - ((y - large) ** 2 - (small - large) ** 2)
     daily = adjusted.groupby(dates.to_numpy()).mean().sort_index()
-    t = newey_west_t(daily, lag)
+    t = newey_west_t(daily, horizon - 1)
     return t, 0.5 * math.erfc(t / math.sqrt(2)) if not math.isnan(t) else float("nan")
 
 

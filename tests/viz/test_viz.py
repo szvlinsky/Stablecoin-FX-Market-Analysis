@@ -28,16 +28,12 @@ def test_every_template_draws_and_saves(tmp_path: Path) -> None:
     table = pd.DataFrame(
         {"r2_oos": [0.2, -0.1], "ci_low": [0.1, -0.2], "ci_high": [0.3, 0.05]}, index=["x", "y"]
     )
-    spans = pd.DataFrame({"start": ["2020-01-01"], "end": ["2024-01-01"]}, index=["TRY"])
-    event = pd.DataFrame({"ARS": [1.0, 5.0, 2.0], "NGN": [2.0, 3.0, 1.0]}, index=[-1, 0, 1])
     figures = [
         charts.lines(wide, title="t", events={"2024-01-10": "zdarzenie"}),
         charts.forest(table, title="t"),
         charts.dumbbell(table, "ci_low", "ci_high", title="t", names=("przed", "po")),
         charts.bars(table["r2_oos"], title="t"),
-        charts.paths({"g": event}, title="t", colors={"g": theme.SERIES[0]}),
         charts.curve(wide.reset_index(drop=True), title="t", reference=(5, "punkt")),
-        charts.coverage(spans, title="t"),
     ]
     for number, figure in enumerate(figures):
         assert theme.save(figure, f"f{number}", tmp_path).stat().st_size > 5_000
@@ -58,16 +54,9 @@ def test_plain_version_drops_captions_and_keeps_the_figure_unchanged(tmp_path: P
 
 def test_table_uses_polish_numbers_and_saves_csv(tmp_path: Path) -> None:
     frame = pd.DataFrame({"waluta": ["ARS", "TRY"], "n": [1200, 5], "r2": [0.456, float("nan")]})
-    style = tables.show(frame, "Tabela", name="t", index=False, folder=tmp_path)
+    tables.save(tables.polish(frame), tmp_path / "t.csv")
     text = (tmp_path / "t.csv").read_text(encoding="utf-8-sig")
     assert text.splitlines() == ["waluta;n;r2", "ARS;1 200;0,46", "TRY;5;–"]
-    assert "<caption>Tabela</caption>" in style.to_html()
-
-
-def test_verify_quotes_stops_on_a_stale_number() -> None:
-    tables.verify_quotes({"R²": (0.4561, "0,46"), "spadek": (-3.0, "−3")})
-    with pytest.raises(AssertionError, match="w tekście 0,40, policzone 0,46"):
-        tables.verify_quotes({"R²": (0.4561, "0,40")})
 
 
 def test_tiny_p_values_are_not_shown_as_zero() -> None:

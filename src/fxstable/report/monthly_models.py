@@ -5,15 +5,11 @@ from __future__ import annotations
 import pandas as pd
 
 from fxstable.features.hypotheses.monthly import month_code
-from fxstable.modeling.evaluation import diebold_mariano, r2_oos
-from fxstable.modeling.metrics import clark_west, holm
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
-from fxstable.viz import charts, theme
 
 MODELS = ("OLS", "Ridge", "XGBoost")
 ACCOUNTS = {"closed": "zamknięty", "open": "otwarty"}
-SOURCE = "opracowanie własne na danych MFW WP-CPER."
 SHOWN = 6  # horyzont (mies.) pokazywany w szczegółach
 
 
@@ -41,77 +37,34 @@ def _penalty(data: Inputs) -> pd.DataFrame:
     return table
 
 
-def _results(frames: dict[int, pd.DataFrame]) -> pd.DataFrame:
-    rows = []
-    for account, label in ACCOUNTS.items():
-        for h, frame in frames.items():
-            test = frame.dropna(subset=[f"{model}_A" for model in MODELS])
-            group = test[test["account"] == account]
-            y, rw, dates = group["target"], group["rw"], group["origin"]
-            for model in MODELS:
-                first, second = group[f"{model}_A"], group[f"{model}_B"]
-                rows.append(
-                    {
-                        "Rachunek": label,
-                        "Horyzont (mies.)": h,
-                        "Model": model,
-                        "R² A": r2_oos(y, rw, first),
-                        "R² B": r2_oos(y, rw, second),
-                        "p DM (B a A)": diebold_mariano(y, first, second, dates, h)[1],
-                        "p DM (B a błądzenie losowe)": diebold_mariano(y, rw, second, dates, h)[1],
-                        "p CW (B a błądzenie losowe)": clark_west(y, rw, second, dates, h - 1)[1],
-                        "n": len(group),
-                    }
-                )
-    table = pd.DataFrame(rows)
-    table["p CW po korekcie Holma"] = holm(table["p CW (B a błądzenie losowe)"])
-    table["Obserwacje"] = table.pop("n")
-    return table
+def _results(data: Inputs) -> pd.DataFrame:
+    order = ["group", "horizon", "model"]
+    saved = data.measures("monthly").sort_values(order, ignore_index=True)
+    return pd.DataFrame(
+        {
+            "Rachunek": saved["group"].map(ACCOUNTS),
+            "Horyzont (mies.)": saved["horizon"],
+            "Model": saved["model"],
+            "R² A": saved["r2_a"],
+            "R² B": saved["r2_b"],
+            "p DM (B a A)": saved["p_dm_b_vs_a"],
+            "p DM (B a błądzenie losowe)": saved["p_dm_b_vs_rw"],
+            "p CW (B a błądzenie losowe)": saved["p_cw"],
+            "p CW po korekcie Holma": saved["p_cw_holm"],
+            "Obserwacje": saved["n"],
+        }
+    )
 
 
 def build(data: Inputs, out: Output) -> None:
-    theme.use()
     frames = _tests(data)
     penalty = _penalty(data)
     digits = {"α model A": 0, "α model B": 0}
     digits |= {"R² walidacyjne A (%)": 1, "R² walidacyjne B (%)": 1}
     out.table("5_1_kara_ridge", penalty, digits=digits)
-    validation = pd.DataFrame(
-        {f"model {v}": penalty[f"R² walidacyjne {v} (%)"].to_numpy() for v in "BA"},
-        index=pd.Index(penalty["Rok"].astype(int)),
-    )
-    out.figure(
-        "5_1_walidacja",
-        charts.curve(
-            validation,
-            colors={"model B": theme.ROLES["model_b"], "model A": theme.ROLES["model_a"]},
-            title="Dokładność w oknie walidacji",
-            subtitle="R² względem błądzenia losowego; Ridge, horyzont 6 miesięcy",
-            source=SOURCE,
-            xlabel="Rok, na początku którego wybierano parametry",
-            digits=0,
-            unit="%",
-        ),
-    )
-
-    results = _results(frames)
+    results = _results(data)
     three = {str(c): 3 for c in results if str(c).startswith("p ")}
     out.table("5_2_modele_panel", results, digits=three)
-    closed = results[results["Rachunek"] == "zamknięty"]
-    label = closed["Model"] + ", " + closed["Horyzont (mies.)"].astype(str) + " mies."
-    out.figure(
-        "5_2_modele_panel",
-        charts.dumbbell(
-            closed.set_index(label),
-            "R² A",
-            "R² B",
-            title="Modele z premią i bez premii przy zamkniętym rachunku kapitałowym",
-            subtitle="R² poza próbą względem błądzenia losowego",
-            source=SOURCE,
-            names=("model A: bez premii", "model B: z premią"),
-            roles=("model_a", "model_b"),
-        ),
-    )
 
     group = frames[SHOWN]
     start = month_code(f"{data.experiment('monthly').test_start:%Y-%m}")
@@ -140,9 +93,9 @@ def build(data: Inputs, out: Output) -> None:
         {
             "kara B na początku": (penalty["α model B"].iloc[0], 0),
             "kara B na końcu": (penalty["α model B"].iloc[-1], 0),
-            "walidacja B na początku (%)": (validation["model B"].iloc[0], 1),
-            "walidacja B na końcu (%)": (validation["model B"].iloc[-1], 1),
-            "walidacja A na końcu (%)": (validation["model A"].iloc[-1], 1),
+            "walidacja B na początku (%)": (penalty["R² walidacyjne B (%)"].iloc[0], 1),
+            "walidacja B na końcu (%)": (penalty["R² walidacyjne B (%)"].iloc[-1], 1),
+            "walidacja A na końcu (%)": (penalty["R² walidacyjne A (%)"].iloc[-1], 1),
             "OLS A": (ols["R² A"], 2),
             "OLS B": (ols["R² B"], 2),
             "OLS p DM (B a A)": (ols["p DM (B a A)"], 3),
