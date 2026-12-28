@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses.monthly import month_code
+from fxstable.features.hypotheses.monthly import devaluation_ahead, month_code
 from fxstable.features.hypotheses.specs import BAROMETER
 from fxstable.modeling.evaluation import (
     auroc,
@@ -25,13 +25,16 @@ from fxstable.modeling.metrics import clark_west, holm
 from fxstable.modeling.models import linear
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
+from fxstable.report.rule import beats_both
 from fxstable.viz import charts, theme
 
 ACCOUNTS = {"closed": "zamknięty", "open": "otwarty"}
 LEVELS = {"high": "wysoka premia", "low": "niska premia"}
 TWO = ["ARS", "NGN"]  # dwie gospodarki, z których pochodzi większość poprawy
+WITHOUT = "bez ARS i NGN"
 EDGES = [-100, 0, 2, 5, 10, 20, 40, np.inf]
-WARNINGS = [5, 10, 20, 40]  # progi premii (%) jako sygnału ostrzegawczego
+WARNINGS = [5, 10, 20]  # progi premii (%) jako sygnału ostrzegawczego
+QUIET = 6  # miesiące poniżej progu, po których jego przekroczenie jest nowym ostrzeżeniem
 BUCKETS = ["poniżej 0%", "0–2%", "2–5%", "5–10%", "10–20%", "20–40%", "powyżej 40%"]
 SOURCE = "opracowanie własne na danych MFW WP-CPER."
 
@@ -58,6 +61,7 @@ def _main(tests: Mapping[int, pd.DataFrame]) -> pd.DataFrame:
             group = test[test["account"] == account]
             y, dates, rw = group["target"], group["origin"], group["rw"]
             first, second = group["model_a"], group["model_b"]
+            joint = beats_both(group, "model_a", "model_b", horizon=h)
             rows.append(
                 {
                     "account": account,
@@ -67,12 +71,17 @@ def _main(tests: Mapping[int, pd.DataFrame]) -> pd.DataFrame:
                     "p_b_a": diebold_mariano(y, first, second, dates, horizon=h)[1],
                     "p_cw": clark_west(y, rw, second, dates, horizon=h)[1],
                     "p_cw_a": clark_west(y, first, second, dates, horizon=h)[1],
+                    "p_dm_both": joint["p_dm"],
+                    "p_cw_both": joint["p_cw"],
                     **score(group, "target", "rw", "model_b", horizon=h),
                 }
             )
     table = pd.DataFrame(rows).astype({"n": int})
     return table.assign(
-        p_holm=holm(table["p_cw"]), p_dm_holm=holm(table["p"]), p_a_holm=holm(table["p_cw_a"])
+        p_holm=holm(table["p_cw"]),
+        p_dm_holm=holm(table["p"]),
+        p_a_holm=holm(table["p_cw_a"]),
+        p_both_holm=holm(table["p_cw_both"]),
     )
 
 
@@ -93,6 +102,9 @@ def _main_shown(main: pd.DataFrame) -> pd.DataFrame:
             "p CW po korekcie Holma": main["p_holm"],
             "p CW (B a A)": main["p_cw_a"],
             "p CW (B a A) po korekcie Holma": main["p_a_holm"],
+            "p DM (B a oba)": main["p_dm_both"],
+            "p CW (B a oba)": main["p_cw_both"],
+            "p CW (B a oba) po korekcie Holma": main["p_both_holm"],
         }
     )
     return shown.sort_values(["Rachunek kapitałowy", "Horyzont (mies.)"], ascending=[False, True])
@@ -149,28 +161,59 @@ def _signals(events: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _warnings(events: pd.DataFrame) -> pd.DataFrame:
-    """Premia powyżej progu jako ostrzeżenie przed osłabieniem waluty o ponad 10% w pół roku."""
-    samples = {"wszystkie waluty": events, "bez ARS i NGN": events[~events["currency"].isin(TWO)]}
+def warning_panel(data: Inputs) -> pd.DataFrame:
+    """Waluta x miesiąc: premia, jej maksimum z poprzednich miesięcy i późniejsze osłabienie.
+
+    Nowe ostrzeżenie to `premium_pct` powyżej progu i `before` nie wyższe od niego. Liczenie każdego
+    miesiąca z wysoką premią zawyża trafność: kilkuletni epizod w Argentynie daje kilkadziesiąt
+    trafień, choć decyzję podejmuje się raz, na początku.
+    """
+    monthly = data.hypothesis("monthly")
+    panel = monthly[monthly["horizon"] == 3].sort_values(["currency", "origin"], ignore_index=True)
+    panel["premium_pct"] = 100 * np.expm1(panel["premium"] / 100)
+    groups, size = panel.groupby("currency"), data.settings.hypotheses.monthly.event_size_pct
+    for months in (6, 12):
+        panel[f"hit_{months}"] = groups["log_rate"].transform(
+            devaluation_ahead, months=months, size_pct=size
+        )
+    panel["before"] = groups["premium_pct"].transform(
+        lambda level: level.shift(1).rolling(QUIET, min_periods=QUIET).max()
+    )
+    return panel.dropna(subset=["premium_pct", "before"])
+
+
+def _warnings(panel: pd.DataFrame) -> pd.DataFrame:
+    samples = {
+        "wszystkie waluty": panel,
+        WITHOUT: panel[~panel["currency"].isin(TWO)],
+        "rachunek zamknięty": panel[panel["account"] == "closed"],
+    }
     rows = []
     for name, group in samples.items():
-        event = group["event"].astype(bool)
         for threshold in WARNINGS:
-            warned = group["premium_pct"] > threshold
-            rows.append(
-                {
-                    "Próba": name,
-                    "Próg premii (%)": threshold,
-                    "Ostrzeżenia (miesiące)": int(warned.sum()),
-                    "Waluty": group.loc[warned, "currency"].nunique(),
-                    "w tym ARS i NGN": int(group.loc[warned, "currency"].isin(TWO).sum()),
-                    "Trafne (%)": 100 * event[warned].mean(),
-                    "Wykryte zdarzenia (%)": 100 * warned[event].mean(),
-                    "Fałszywe alarmy (%)": 100 * warned[~event].mean(),
-                    "Częstość zdarzeń (%)": 100 * event.mean(),
-                }
-            )
+            usual = group[group["before"] <= threshold]
+            alarm = usual[usual["premium_pct"] > threshold]
+            row: dict[str, Any] = {"Próba": name, "Próg premii (%)": threshold}
+            row |= {"Ostrzeżenia": len(alarm), "Waluty": alarm["currency"].nunique()}
+            for months in (6, 12):
+                hit = alarm[f"hit_{months}"].dropna()
+                row[f"Znany wynik, {months} mies."] = len(hit)
+                row[f"Trafne, {months} mies."] = int(hit.sum())
+                row[f"Trafne, {months} mies. (%)"] = 100 * hit.mean()
+                row[f"Zwykła częstość, {months} mies. (%)"] = 100 * usual[f"hit_{months}"].mean()
+            rows.append(row)
     return pd.DataFrame(rows)
+
+
+def _scale(tests: Mapping[int, pd.DataFrame]) -> dict[str, tuple[float, int]]:
+    """Czy wyższa premia zapowiada większe osłabienie, gdy osłabienie w ogóle nastąpiło."""
+    test = tests[6]
+    events = test[(test["devaluation"] == 1) & (test["account"] == "closed")]
+    few = events[~events["currency"].isin(TWO)]
+    return {
+        f"skala, {name}, korelacja rang": (group["premium"].corr(group["target"], "spearman"), 2)
+        for name, group in {"rachunek zamknięty": events, WITHOUT: few}.items()
+    }
 
 
 def _absolute_errors(tests: Mapping[int, pd.DataFrame]) -> pd.DataFrame:
@@ -344,7 +387,7 @@ def build(data: Inputs, out: Output) -> None:
     out.table("4_4_regresja_panelowa", fits, digits={"p": 3, "p bootstrap": 3})
     robust = _robustness(tests[6])
     out.table("4_5_odpornosc", robust, digits={"p DM": 3, "p CW": 3})
-    warnings = _warnings(events)
+    warnings = _warnings(warning_panel(data))
     out.table("4_6_progi_ostrzegawcze", warnings, digits=0)
     absolute = _absolute_errors(tests)
     percent = {str(c): 1 for c in absolute if "(%)" in str(c)}
@@ -374,10 +417,11 @@ def build(data: Inputs, out: Output) -> None:
     for _, row in separate.iterrows():
         label = f"osobno, {row['Rachunek kapitałowy']}, {row['Horyzont (mies.)']} mies."
         out.quote(section, {f"{label}, {c}": (row[c], digits) for c, digits in places.items()})
-    for name, sample in warnings[warnings["Próg premii (%)"] == 20].set_index("Próba").iterrows():
-        columns = ["Ostrzeżenia (miesiące)", "w tym ARS i NGN", "Trafne (%)"]
-        columns += ["Wykryte zdarzenia (%)", "Częstość zdarzeń (%)"]
-        out.quote(section, {f"premia powyżej 20%, {name}: {c}": (sample[c], 0) for c in columns})
+    for _, sample in warnings.iterrows():
+        label = f"premia powyżej {sample['Próg premii (%)']}%, {sample['Próba']}"
+        shares = {str(c): sample[str(c)] for c in warnings if "mies. (%)" in str(c)}
+        out.quote(section, {f"{label}: {c}": (value, 0) for c, value in shares.items()})
+    out.quote(section, _scale(tests))
     for h in frames:
         out.quote(
             section,
@@ -397,6 +441,8 @@ def build(data: Inputs, out: Output) -> None:
                     3,
                 ),
                 f"p CW (B a A) po korekcie, {h} mies.": (closed.loc[h, "p_a_holm"], 3),
+                f"p DM (B a oba), {h} mies.": (closed.loc[h, "p_dm_both"], 3),
+                f"p CW (B a oba) po korekcie, {h} mies.": (closed.loc[h, "p_both_holm"], 3),
                 f"otwarty: p CW (B a A) po korekcie, {h} mies.": (
                     result.loc[("open", h), "p_a_holm"],
                     3,

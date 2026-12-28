@@ -43,14 +43,14 @@
     }
   },
   "overnight": {
-    "rows": 2601,
-    "rows_with_target": 2598,
+    "rows": 2423,
+    "rows_with_target": 2228,
     "first": "2023-05-03",
     "last": "2026-12-24",
     "groups": {
-      "blue": 866,
-      "ccl": 866,
-      "mep": 866
+      "blue": 579,
+      "ccl": 804,
+      "mep": 845
     }
   },
   "official": {

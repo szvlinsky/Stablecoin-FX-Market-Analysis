@@ -10,7 +10,11 @@ import pandas as pd
 from joblib import Parallel, delayed  # type: ignore[import-untyped]
 
 from fxstable.features.hypotheses.inputs import usdt_prices
-from fxstable.features.hypotheses.overnight import overnight_panel, session_days
+from fxstable.features.hypotheses.overnight import (
+    follows_previous,
+    overnight_panel,
+    session_days,
+)
 from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.ops import known_at, pct_log
 from fxstable.features.timing import timing_profile
@@ -21,11 +25,12 @@ from fxstable.modeling.evaluation import (
     recursive_forecast,
     score,
 )
-from fxstable.modeling.metrics import clark_west
+from fxstable.modeling.metrics import clark_west, holm
 from fxstable.modeling.models import linear
 from fxstable.report.explain import mean_abs_shap
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
+from fxstable.report.rule import beats_both
 from fxstable.viz import charts, theme
 
 HOUR = pd.Timedelta(hours=1)
@@ -84,18 +89,23 @@ class Market:
         quotes = reference[reference["name"].isin(SERIES)]
         quotes = quotes.pivot(index="date", columns="name", values="value").rename(columns=SERIES)
         self.quotes = quotes[quotes.index >= pd.Timestamp(cfg.start)]
-        self.sessions = session_days(self.quotes["MEP"])
+        self.holidays = cfg.holidays
         self.prices = usdt_prices(data.silver, "ARS", "crypto_hourly", "binance")
         self.start = data.experiment("overnight").test_start.toordinal()
-        at_close = known_at(self.prices, self.sessions.tz_localize("UTC") + 20 * HOUR)
-        self.daily = self.quotes.reindex(self.sessions).assign(USDT=at_close.to_numpy())
+
+    def daily(self, rate: str) -> pd.DataFrame:
+        """Kursy i cena USDT z zamknięcia w dniach sesyjnych kursu `rate`."""
+        days = session_days(self.quotes[rate], self.holidays)
+        at_close = known_at(self.prices, days.tz_localize("UTC") + 20 * HOUR)
+        return self.quotes.reindex(days).assign(USDT=at_close.to_numpy())
 
 
 def three_feature_forecast(
-    quotes: pd.Series, prices: pd.Series, sessions: pd.DatetimeIndex, timing: Mapping[str, int]
+    market: Market, rate: str, timing: Mapping[str, int], prices: pd.Series | None = None
 ) -> pd.DataFrame:
     """Prognozy OLS z trzema cechami od 2024 r.; `timing` zmienia godziny (prognozy, zamknięcia)."""
-    panel = overnight_panel(quotes, prices, sessions, **timing)
+    used = market.prices if prices is None else prices
+    panel = overnight_panel(market.quotes[rate], used, market.holidays, **timing)
     panel = panel.dropna(subset=["target", *THREE]).reset_index(drop=True)
     panel["rw"], panel["month"] = 0.0, panel["date"].dt.to_period("M").astype(str)
     panel["forecast"] = recursive_forecast(
@@ -107,8 +117,7 @@ def three_feature_forecast(
 def _many(market: Market, cases: list[tuple[str, dict[str, int]]]) -> list[pd.DataFrame]:
     """Warianty godzin liczone równolegle; kolejność wyników = kolejność `cases`."""
     done = Parallel(n_jobs=8)(
-        delayed(three_feature_forecast)(market.quotes[rate], market.prices, market.sessions, timing)
-        for rate, timing in cases
+        delayed(three_feature_forecast)(market, rate, timing) for rate, timing in cases
     )
     return list(done)
 
@@ -119,7 +128,7 @@ def _test_r2(frame: pd.DataFrame, start: int) -> float:
 
 
 def _prices_of_dollar(market: Market, out: Output) -> None:
-    daily = market.daily
+    daily = market.daily("MEP")
     premium = pd.DataFrame(
         {
             name: 100 * (daily[name] / daily["oficjalny"] - 1)
@@ -147,13 +156,10 @@ def _prices_of_dollar(market: Market, out: Output) -> None:
     medians = pd.DataFrame(rows)
     out.table("6_1_odchylenia", medians, digits=1)
 
-    before = market.sessions[market.sessions < pd.Timestamp("2025-01-01")]
     offsets = list(range(31))
     profile = pd.DataFrame(
         {
-            name: timing_profile(
-                market.quotes[name].reindex(before).dropna(), market.prices, offsets
-            )
+            name: timing_profile(market.daily(name)[name][:"2024-12-31"], market.prices, offsets)
             for name in ("MEP", "CCL", "blue")
         }
     )
@@ -222,6 +228,12 @@ def overnight_forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]
 
 def _main(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) -> pd.DataFrame:
     saved = data.measures("overnight").set_index(["task", "model"]).to_dict("index")
+    both = {
+        (rate, model): beats_both(panel, f"{model}_A", f"{model}_B", horizon=1)
+        for rate, (panel, _) in panels.items()
+        for model in MODELS
+    }
+    corrected = holm(pd.Series({key: found["p_cw"] for key, found in both.items()}))
     rows = []
     for rate, (panel, _) in panels.items():
         test = panel.dropna(subset=["OLS_B"])
@@ -240,6 +252,9 @@ def _main(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) ->
                     "p DM (B a A)": row["p_dm_b_vs_a"],
                     "p CW (B a A)": row["p_cw"],
                     "p CW po korekcie Holma": row["p_cw_holm"],
+                    "p DM (B a oba)": both[rate, model]["p_dm"],
+                    "p CW (B a oba)": both[rate, model]["p_cw"],
+                    "p CW (B a oba) po korekcie Holma": corrected[rate, model],
                     "Trafny kierunek B (%)": 100 * hits.mean(),
                     "Sesje": row["n"],
                 }
@@ -303,12 +318,19 @@ def _hour_of_forecast(market: Market, out: Output) -> None:
         },
     )
 
-    closes = list(range(14, 21))
-    frames = _many(market, [("blue", {"close_hour_utc": hour}) for hour in closes])
-    assumed = {f"{h}:00": _test_r2(f, market.start) for h, f in zip(closes, frames, strict=True)}
-    blue = pd.DataFrame([assumed], index=pd.Index(["R² blue"], name="Założona godzina UTC"))
-    out.table("6_6_blue", blue.reset_index())
-    out.quote(SECTION, {f"blue, {hour}": (assumed[hour], 2) for hour in ("15:00", "20:00")})
+
+def _hour_of_quote(market: Market, out: Output) -> None:
+    """Godziny notowania nie podaje żadne źródło, więc wynik musi znieść inne założenie."""
+    rates, closes = (*RATES, "blue"), list(range(15, 24))
+    frames = _many(market, [(rate, {"close_hour_utc": h}) for rate in rates for h in closes])
+    values = np.reshape([_test_r2(frame, market.start) for frame in frames], (3, len(closes)))
+    table = pd.DataFrame(values, index=pd.Index(rates, name="Kurs"), columns=closes)
+    out.table("6_6_godzina_notowania", table.add_suffix(":00").reset_index())
+    for rate in rates:
+        near = table.loc[rate, 17:]
+        numbers = {"najniższe": near.min(), "najwyższe": near.max()}
+        out.quote(SECTION, {f"{rate}, {k} R² 17–23 UTC": (v, 2) for k, v in numbers.items()})
+    out.quote(SECTION, {f"blue, {h}:00": (table.loc["blue", h], 2) for h in (15, 20)})
 
 
 def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
@@ -316,8 +338,8 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     rows: list[dict[str, Any]] = []
     best_days = pd.DataFrame()
     for rate in RATES:
-        plain = three_feature_forecast(market.quotes[rate], market.prices, market.sessions, {})
-        other = three_feature_forecast(market.quotes[rate], bitso, market.sessions, {})
+        plain = three_feature_forecast(market, rate, {})
+        other = three_feature_forecast(market, rate, {}, bitso)
         dev, test = (plain[plain["origin"] < market.start], plain[plain["origin"] >= market.start])
         gain = test["target"] ** 2 - (test["target"] - test["forecast"]) ** 2
         top = gain.nlargest(5).index
@@ -342,9 +364,10 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
             rows.append({"Próba": label, "Kurs": rate, "Sesje": len(group), **measures})
     when = pd.DataFrame(rows)
     parts = {rate: when[when["Kurs"] == rate].set_index("Próba") for rate in RATES}
-    shown = pd.DataFrame({"Sesje": parts["MEP"]["Sesje"]})
+    shown = pd.DataFrame(index=parts["MEP"].index)
     for rate, part in parts.items():
-        shown[f"R² {rate}"], shown[f"p {rate}"] = part["r2_oos"], part["p"]
+        names = {"Sesje": f"Sesje {rate}", "r2_oos": f"R² {rate}", "p": f"p {rate}"}
+        shown = shown.join(part[list(names)].rename(columns=names))
     out.table("6_3_kiedy_pomaga", shown.reset_index(), digits={"p MEP": 3, "p CCL": 3})
 
     events = best_days["date"].dt.strftime("%Y-%m-%d").map(EVENTS).fillna("–")
@@ -374,7 +397,7 @@ def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
     cfg = data.settings.hypotheses.overnight
     rows = []
     for rate in RATES:
-        panel = overnight_panel(market.quotes[rate], market.prices, market.sessions)
+        panel = overnight_panel(market.quotes[rate], market.prices, market.holidays)
         days = pd.DatetimeIndex(panel["date"]).tz_localize("UTC")
         close, morning = (
             days[:-1] + cfg.close_hour_utc * HOUR,
@@ -424,18 +447,20 @@ def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
 
 def _who_adjusts(market: Market, out: Output) -> None:
     """Czy lukę między USDT a kursem lokalnym zamyka następna zmiana kursu, czy USDT."""
-    level = market.daily.apply(pct_log)
     rows = []
     for rate in RATES:
+        level = market.daily(rate).apply(pct_log)
+        days = pd.DatetimeIndex(level.index)
+        change = level.diff()[follows_previous(days, market.holidays)].reindex(days)
         gap = level["USDT"] - level[rate]
         frame = pd.DataFrame(
             {
                 "gap": gap - gap.rolling(60, min_periods=30).mean(),
                 "usdt": level["USDT"].diff(),
                 "local": level[rate].diff(),
-                "usdt_next": level["USDT"].diff().shift(-1),
-                "local_next": level[rate].diff().shift(-1),
-                "month": market.sessions.to_period("M").astype(str),
+                "usdt_next": change["USDT"].shift(-1),
+                "local_next": change[rate].shift(-1),
+                "month": days.to_period("M").astype(str),
             }
         ).dropna()
         late = frame.index >= pd.Timestamp("2025-04-14")
@@ -566,6 +591,7 @@ def build(data: Inputs, out: Output) -> None:
     _election_weekend(market, out)
     _main_results(data, market, out)
     _hour_of_forecast(market, out)
+    _hour_of_quote(market, out)
     _when_it_helps(data, market, out)
     _beyond_the_region(data, market, out)
     _who_adjusts(market, out)

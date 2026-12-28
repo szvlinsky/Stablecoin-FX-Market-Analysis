@@ -11,6 +11,7 @@ from collections.abc import Mapping
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from joblib import Parallel, delayed  # type: ignore[import-untyped]
 
 from fxstable.features.hypotheses.inputs import DAY, official_rate, p2p_prices
 from fxstable.features.hypotheses.monthly import month_code
@@ -25,16 +26,18 @@ from fxstable.modeling.evaluation import (
 )
 from fxstable.modeling.metrics import clark_west
 from fxstable.modeling.models import linear
+from fxstable.modeling.settings import ExperimentConfig
 from fxstable.report.argentina import overnight_forecasts, weekend_forecasts, weekends
-from fxstable.report.barometer import TWO, monthly_frames
+from fxstable.report.barometer import TWO, WITHOUT, monthly_frames
 from fxstable.report.bolivia import colombian_forecasts, official_forecasts
 from fxstable.report.daily_panel import DailyPanel
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
+from fxstable.report.rule import beats_both
 from fxstable.viz import charts, theme
 
 SECTION = "8 synteza"
-WITHOUT = "bez ARS i NGN"
+NEVER = np.iinfo(np.int64).max  # `resolved` wierszy, na których model się nie uczy
 FULL_MONTH = 15  # najmniej dni z notowaniem USDT w miesiącu
 ENOUGH = 12  # najmniej miesięcy prognoz, by ocenić jedną walutę
 PEG, PEG_END = 6.96, pd.Timestamp("2026-06-29")  # stały kurs boliviano i pierwszy dzień bez niego
@@ -65,8 +68,7 @@ def _with_usdt(data: Inputs, frames: Frames) -> dict[int, pd.DataFrame]:
     for h, frame in frames.items():
         merged = frame.merge(known, on=["month", "currency"], how="left")
         merged["usdt"] -= merged["log_rate"]
-        # wiersze z premią USDT dostają `resolved` = nieskończoność, więc model się na nich nie uczy
-        swapped = merged.assign(premium=merged["usdt"], resolved=np.iinfo(np.int64).max)
+        swapped = merged.assign(premium=merged["usdt"], resolved=NEVER)
         both = pd.concat([merged, swapped.dropna(subset=["premium"])])
         result = recursive_forecast(
             both.reset_index(drop=True),
@@ -108,6 +110,74 @@ def _usdt_premium(frames: Frames) -> pd.DataFrame:
                 }
             )
     return pd.DataFrame(rows)
+
+
+def _unseen_country(frame: pd.DataFrame, columns: list[str], cfg: ExperimentConfig) -> pd.Series:
+    """Prognozy dla zamkniętego kraju spoza danych do nauki; ARS i NGN są pomijane razem."""
+    start = month_code(f"{cfg.test_start:%Y-%m}")
+    names = frame.loc[(frame["account"] == "closed") & (frame["origin"] >= start), "currency"]
+
+    def one(block: list[str]) -> pd.Series:
+        inside = frame["currency"].isin(block)
+        hidden = frame.assign(resolved=frame["resolved"].where(~inside, NEVER))
+        found = recursive_forecast(
+            hidden, "target", columns, linear, start=start, min_train=cfg.min_train
+        )
+        return found[inside.to_numpy()]
+
+    blocks = [TWO, *([name] for name in names.unique() if name not in TWO)]
+    done = Parallel(n_jobs=8, prefer="threads")(delayed(one)(block) for block in blocks)
+    forecasts: pd.Series = pd.concat(list(done)).reindex(frame.index)
+    return forecasts
+
+
+def _checks(data: Inputs, frames: Frames) -> tuple[pd.DataFrame, dict[str, float]]:
+    """H2: czy premia nie zastępuje trendu kursu i czy zależność przenosi się na inny kraj."""
+    cfg, trend = data.experiment("barometer"), "momentum_12"
+    start = month_code(f"{cfg.test_start:%Y-%m}")
+    rows, unseen = [], {}
+    for h, frame in frames.items():
+        with_trend = frame.dropna(subset=[trend]).reset_index(drop=True)
+        hidden = frame.copy()
+        for version, columns in BAROMETER.items():
+            name = f"model_{version.lower()}"
+            with_trend[name] = recursive_forecast(
+                with_trend,
+                "target",
+                [*columns, trend],
+                linear,
+                start=start,
+                min_train=cfg.min_train,
+            )
+            hidden[name] = _unseen_country(frame, columns, cfg)
+        for currency in TWO:
+            one = hidden[hidden["currency"] == currency].dropna(subset=["model_b"])
+            for name, forecast in {"A": one["model_a"], "B": one["model_b"]}.items():
+                unseen[f"{currency}, {h} mies., R² {name}"] = r2_oos(
+                    one["target"], one["rw"], forecast
+                )
+        cases = {
+            "wynik główny": frame,
+            "z trendem kursu z 12 miesięcy": with_trend,
+            "kraj nieznany modelowi": hidden,
+        }
+        for label, case in cases.items():
+            closed = case[case["account"] == "closed"]
+            row: dict[str, object] = {"Wariant": label, "Horyzont (mies.)": h}
+            for prefix, used in {
+                "": closed,
+                f"{WITHOUT}: ": closed[~closed["currency"].isin(TWO)],
+            }.items():
+                found = beats_both(used, "model_a", "model_b", horizon=h)
+                row |= {
+                    f"{prefix}R² A": found["r2_a"],
+                    f"{prefix}R² B": found["r2_b"],
+                    f"{prefix}p CW (B a oba)": found["p_cw"],
+                }
+            rows.append(row)
+    order = {name: position for position, name in enumerate(cases)}
+    table = pd.DataFrame(rows).sort_values("Wariant", key=lambda c: c.map(order), kind="stable")
+    return table.reset_index(drop=True), unseen
 
 
 def _difference(frames: Frames) -> pd.DataFrame:
@@ -236,7 +306,7 @@ def _bolivian_exit(data: Inputs, frames: Frames) -> dict[int, pd.DataFrame]:
                 "premium": premium.to_numpy(),
                 "target": (monthly.shift(-1 - h) - monthly.shift(-1)).to_numpy(),
                 "origin": months.year * 12 + months.month,
-                "resolved": np.iinfo(np.int64).max,
+                "resolved": NEVER,
             }
         ).dropna()
         both = pd.concat([frame[frame["currency"] != "BOB"], case], ignore_index=True)
@@ -281,25 +351,25 @@ def _overview(data: Inputs, frames: Frames) -> pd.DataFrame:
     weeks = weeks[weeks["currency"] != "TRY"].sort_values(["origin", "currency"])
     names = {"OLS_A": "a", "OLS_B": "b", "model_a": "a", "model_b": "b", "A": "a", "B": "b"}
     names |= {"ar": "a", "p2p": "b", "market": "a", "both": "b"}
-    cases: list[tuple[str, str, pd.DataFrame]] = []
+    cases: list[tuple[str, str, pd.DataFrame, int]] = []
     for h, frame in daily.items():
-        cases.append(("open", f"H1: cztery waluty, {h} d.", frame))
+        cases.append(("open", f"H1: cztery waluty, {h} d.", frame, h))
     for h, frame in frames.items():
         cases.append(
-            ("open", f"H2: rachunek otwarty, {h} mies.", frame[frame["account"] == "open"])
+            ("open", f"H2: rachunek otwarty, {h} mies.", frame[frame["account"] == "open"], h)
         )
     week = weekend_forecasts(weeks.reset_index(drop=True))
-    cases.append(("open", "Weekendy, kurs EBC, sześć walut", week))
+    cases.append(("open", "Weekendy, kurs EBC, sześć walut", week, 1))
     colombian = colombian_forecasts(data, market=True).drop(columns=["ar", "usdt"])
-    cases.append(("open", "Kolumbia, kurs TRM", colombian.assign(rw=0.0)))
+    cases.append(("open", "Kolumbia, kurs TRM", colombian.assign(rw=0.0), 1))
     for h, frame in frames.items():
         group = frame[frame["account"] == "closed"]
-        cases.append(("closed", f"H2: rachunek zamknięty, {h} mies.", group))
+        cases.append(("closed", f"H2: rachunek zamknięty, {h} mies.", group, h))
     for rate, (panel, _) in rates.items():
-        cases.append(("closed", f"H3: Argentyna, {rate}", panel))
-    cases.append(("closed", "H4: Boliwia, kurs oficjalny", official_forecasts(data)))
+        cases.append(("closed", f"H3: Argentyna, {rate}", panel, 1))
+    cases.append(("closed", "H4: Boliwia, kurs oficjalny", official_forecasts(data), 1))
     rows = {}
-    for market, label, frame in cases:
+    for market, label, frame, h in cases:
         used = frame.rename(columns=names).dropna(subset=["target", "a", "b"])
         y = used["target"]
         base = used["a"] if r2_oos(y, used["rw"], used["a"]) > 0 else used["rw"]
@@ -318,6 +388,7 @@ def _overview(data: Inputs, frames: Frames) -> pd.DataFrame:
             "ci_low": low,
             "ci_high": high,
             "n": len(used),
+            **beats_both(used, "a", "b", horizon=h),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
 
@@ -329,6 +400,9 @@ def build(data: Inputs, out: Output) -> None:
 
     usdt = _usdt_premium(_with_usdt(data, frames))
     out.table("8_1_premia_usdt", usdt, digits={"p CW (premia USDT a A)": 3})
+    checks, unseen = _checks(data, frames)
+    out.table("8_7_sprawdziany", checks, digits={str(c): 3 for c in checks if "p CW" in str(c)})
+    out.quote(SECTION, {f"nieznany kraj, {name}": (value, 2) for name, value in unseen.items()})
     difference = _difference(frames)
     out.table("8_2_wspolny_test", difference, digits={"p bootstrap": 3})
     currencies = _by_currency(frames)
@@ -349,12 +423,16 @@ def build(data: Inputs, out: Output) -> None:
             {
                 "Przypadek": overview.index,
                 "Rynek": overview["market"].map(MARKET),
+                "R² A": overview["r2_a"].to_numpy(float),
+                "R² B": overview["r2_b"].to_numpy(float),
                 "R² ponad lepszy z prostych modeli": overview["r2_oos"].to_numpy(float),
                 "90% od": overview["ci_low"].to_numpy(float),
                 "90% do": overview["ci_high"].to_numpy(float),
+                "p CW (B a oba)": overview["p_cw"].to_numpy(float),
                 "Obserwacje": overview["n"].to_numpy(int),
             }
         ),
+        digits={"p CW (B a oba)": 3},
     )
     out.figure(
         "8_1_przeglad",

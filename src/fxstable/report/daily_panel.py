@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -11,12 +11,13 @@ from sklearn.metrics import roc_auc_score  # type: ignore[import-untyped]
 
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast
 from fxstable.modeling.experiments import Task, pooled_task
-from fxstable.modeling.metrics import clark_west
+from fxstable.modeling.metrics import clark_west, holm
 from fxstable.modeling.models import linear
 from fxstable.modeling.settings import ExperimentName
 from fxstable.report.explain import mean_abs_shap
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output, Quotes
+from fxstable.report.rule import beats_both
 from fxstable.viz import charts, theme
 
 MODELS = ("OLS", "Ridge", "XGBoost")
@@ -102,8 +103,14 @@ def _overview(panel: DailyPanel) -> pd.DataFrame:
     return table.astype({"Dni do 2024 r.": int, "Dni w teście": int})
 
 
-def _returns(data: Inputs) -> pd.DataFrame:
+def _returns(data: Inputs, tests: Mapping[int, pd.DataFrame]) -> pd.DataFrame:
     saved = data.measures("daily").sort_values(["horizon", "model"], ignore_index=True)
+    both = pd.DataFrame(
+        [
+            beats_both(tests[h], f"{model}_A", f"{model}_B", horizon=h)
+            for h, model in zip(saved["horizon"], saved["model"], strict=True)
+        ]
+    )
     return pd.DataFrame(
         {
             "Horyzont (dni)": saved["horizon"],
@@ -115,6 +122,9 @@ def _returns(data: Inputs) -> pd.DataFrame:
             "p DM (B a A)": saved["p_dm_b_vs_a"],
             "p CW (B a A)": saved["p_cw"],
             "p CW po korekcie Holma": saved["p_cw_holm"],
+            "p DM (B a oba)": both["p_dm"],
+            "p CW (B a oba)": both["p_cw"],
+            "p CW (B a oba) po korekcie Holma": holm(both["p_cw"]),
             "Obserwacje": saved["n"],
         }
     )
@@ -272,7 +282,7 @@ def build(data: Inputs, out: Output) -> None:
     overview = _overview(panel)
     out.table("3_1_waluty", overview.rename_axis("Waluta").reset_index())
 
-    returns = _returns(data)
+    returns = _returns(data, panel.returns)
     three = {str(c): 3 for c in returns if str(c).startswith(("R²", "RMSE", "p "))}
     out.table("3_2_zmiana_kursu", returns, digits=three)
     direction = _directions(panel)

@@ -1,12 +1,12 @@
-﻿Próba;Sesje;R² MEP;p MEP;R² CCL;p CCL
-2025–2026 (test);462;0,16;0,031;0,20;0,014
-2024 (przed testem);244;0,09;0,089;0,11;0,061
-2024, po weekendzie lub święcie;56;0,07;0,354;0,17;0,163
-2024, po jednej nocy;188;0,10;0,156;0,08;0,209
-2025;231;0,21;0,021;0,23;0,015
-2026;231;−0,05;0,292;0,02;0,704
-po weekendzie lub święcie;113;0,36;0,019;0,38;0,033
-po jednej nocy;349;0,00;0,992;0,06;0,095
-bez 5 najlepszych dni;457;0,04;0,429;0,08;0,015
-bez 5% największych ruchów;438;−0,03;0,643;0,02;0,602
-cena USDT z giełdy Bitso;462;0,18;0,014;0,21;0,011
+﻿Próba;Sesje MEP;R² MEP;p MEP;Sesje CCL;R² CCL;p CCL
+2025–2026 (test);444;0,15;0,041;421;0,20;0,030
+2024 (przed testem);243;0,09;0,108;229;0,09;0,131
+2024, po weekendzie lub święcie;55;0,05;0,504;50;0,12;0,342
+2024, po jednej nocy;188;0,10;0,145;179;0,07;0,245
+2025;227;0,19;0,034;214;0,23;0,032
+2026;217;−0,02;0,604;207;0,03;0,616
+po weekendzie lub święcie;97;0,38;0,027;90;0,40;0,062
+po jednej nocy;347;0,00;0,958;331;0,06;0,111
+bez 5 najlepszych dni;439;0,04;0,413;416;0,06;0,066
+bez 5% największych ruchów;421;0,00;0,941;400;0,01;0,849
+cena USDT z giełdy Bitso;444;0,18;0,019;421;0,19;0,026

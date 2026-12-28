@@ -1,15 +1,15 @@
-﻿Przypadek;Rynek;R² ponad lepszy z prostych modeli;90% od;90% do;Obserwacje
-H1: cztery waluty, 1 d.;rynek działa;−0,01;−0,02;0,00;2 040
-H1: cztery waluty, 5 d.;rynek działa;−0,01;−0,04;0,02;2 008
-H1: cztery waluty, 21 d.;rynek działa;−0,01;−0,04;0,03;1 880
-H2: rachunek otwarty, 3 mies.;rynek działa;−0,02;−0,06;0,01;1 213
-H2: rachunek otwarty, 6 mies.;rynek działa;−0,04;−0,09;0,01;1 119
-H2: rachunek otwarty, 12 mies.;rynek działa;−0,05;−0,17;0,05;945
-Weekendy, kurs EBC, sześć walut;rynek działa;0,00;−0,01;0,01;872
-Kolumbia, kurs TRM;rynek działa;0,00;−0,01;0,00;609
-H2: rachunek zamknięty, 3 mies.;rynek zamknięty lub ograniczony;0,19;0,01;0,28;939
-H2: rachunek zamknięty, 6 mies.;rynek zamknięty lub ograniczony;0,27;0,03;0,37;876
-H2: rachunek zamknięty, 12 mies.;rynek zamknięty lub ograniczony;0,33;0,07;0,41;751
-H3: Argentyna, MEP;rynek zamknięty lub ograniczony;0,12;0,03;0,17;462
-H3: Argentyna, CCL;rynek zamknięty lub ograniczony;0,18;0,06;0,26;462
-H4: Boliwia, kurs oficjalny;rynek zamknięty lub ograniczony;0,15;–;–;84
+﻿Przypadek;Rynek;R² A;R² B;R² ponad lepszy z prostych modeli;90% od;90% do;p CW (B a oba);Obserwacje
+H1: cztery waluty, 1 d.;rynek działa;−0,01;−0,01;−0,01;−0,02;0,00;0,218;2 040
+H1: cztery waluty, 5 d.;rynek działa;0,00;−0,01;−0,01;−0,04;0,02;0,852;2 008
+H1: cztery waluty, 21 d.;rynek działa;0,02;0,01;−0,01;−0,04;0,03;0,238;1 880
+H2: rachunek otwarty, 3 mies.;rynek działa;−0,09;−0,02;−0,02;−0,06;0,01;0,458;1 213
+H2: rachunek otwarty, 6 mies.;rynek działa;−0,14;−0,04;−0,04;−0,09;0,01;0,399;1 119
+H2: rachunek otwarty, 12 mies.;rynek działa;−0,23;−0,05;−0,05;−0,17;0,05;0,424;945
+Weekendy, kurs EBC, sześć walut;rynek działa;0,14;0,14;0,00;−0,01;0,01;0,243;872
+Kolumbia, kurs TRM;rynek działa;0,31;0,31;0,00;−0,01;0,00;0,496;609
+H2: rachunek zamknięty, 3 mies.;rynek zamknięty lub ograniczony;0,10;0,27;0,19;0,01;0,28;0,007;939
+H2: rachunek zamknięty, 6 mies.;rynek zamknięty lub ograniczony;0,14;0,37;0,27;0,03;0,37;0,006;876
+H2: rachunek zamknięty, 12 mies.;rynek zamknięty lub ograniczony;0,15;0,43;0,33;0,07;0,41;0,006;751
+H3: Argentyna, MEP;rynek zamknięty lub ograniczony;0,03;0,15;0,12;0,03;0,19;0,020;444
+H3: Argentyna, CCL;rynek zamknięty lub ograniczony;0,01;0,20;0,19;0,05;0,27;0,017;421
+H4: Boliwia, kurs oficjalny;rynek zamknięty lub ograniczony;0,37;0,46;0,15;–;–;0,070;84
