@@ -16,6 +16,7 @@ from fxstable.report import (
     data_overview,
     monthly_models,
     quote_timing,
+    synthesis,
 )
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
@@ -28,6 +29,7 @@ SECTIONS: dict[str, Callable[[Inputs, Output], None]] = {
     "monthly": monthly_models.build,
     "argentina": argentina.build,
     "bolivia": bolivia.build,
+    "synthesis": synthesis.build,
 }
 
 

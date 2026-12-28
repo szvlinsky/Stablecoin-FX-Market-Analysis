@@ -11,9 +11,11 @@ from fxstable.modeling.evaluation import (
     clustered_ols,
     diebold_mariano,
     event_share,
+    mae_gain,
     r2_oos,
     recursive_forecast,
     score,
+    wild_cluster_p,
 )
 
 
@@ -108,3 +110,37 @@ def test_clustered_errors_with_single_rows_match_the_white_formula() -> None:
     beta = (x @ y) / (x @ x)
     white = np.sqrt(np.sum(x**2 * (y - beta * x) ** 2) * 720 / 719) / (x @ x)
     assert clustered_ols(panel, "y", ["x"], "row")["se"].iloc[0] == pytest.approx(white)
+
+
+def test_mae_gain_gives_a_large_miss_no_extra_weight() -> None:
+    actual, forecast = np.array([1.0, 1.0, 100.0]), np.array([1.0, 1.0, 50.0])
+    assert mae_gain(actual, 0 * actual, forecast) == pytest.approx(52 / 102)
+    assert mae_gain(actual, 0 * actual, 0 * actual) == 0
+
+
+def _clusters(slope: float, seed: int, dominant: float = 1.0) -> pd.DataFrame:
+    """20 klastrów po 40 obserwacji; `dominant` mnoży wielkość x w pierwszym klastrze."""
+    rng = np.random.default_rng(seed)
+    code = np.repeat(np.arange(20), 40)
+    x = rng.normal(size=800) * np.where(code == 0, dominant, 1)
+    noise = rng.normal(size=800) + rng.normal(size=20)[code] * x  # związek inny w każdym klastrze
+    return pd.DataFrame({"y": slope * x + noise, "x": x, "z": rng.normal(size=800), "c": code})
+
+
+def test_wild_cluster_p_finds_an_effect_and_agrees_with_clustered_errors() -> None:
+    strong = _clusters(2.0, seed=1)
+    assert wild_cluster_p(strong, "y", ["x", "z"], "c", draws=999) < 0.01
+    weak = _clusters(0.3, seed=4)
+    usual = clustered_ols(weak, "y", ["x", "z"], "c", within=True).loc["x", "p"]
+    assert wild_cluster_p(weak, "y", ["x", "z"], "c") == pytest.approx(usual, abs=0.05)
+
+
+def test_wild_cluster_p_is_not_fooled_by_one_dominant_cluster() -> None:
+    """Bez efektu, z jednym dominującym klastrem: zwykłe błędy odrzucają zbyt często."""
+    usual, wild = [], []
+    for seed in range(60):
+        frame = _clusters(0.0, seed, dominant=8.0)
+        usual.append(clustered_ols(frame, "y", ["x"], "c", within=True).loc["x", "p"])
+        wild.append(wild_cluster_p(frame, "y", ["x"], "c", draws=199, seed=seed))
+    assert np.mean(np.array(usual) < 0.05) > 0.3
+    assert np.mean(np.array(wild) < 0.05) < 0.5 * np.mean(np.array(usual) < 0.05)

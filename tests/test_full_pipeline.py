@@ -1,6 +1,6 @@
 """Cały potok na sztucznych danych: od raw do tabel pracy, z odkryciem wbudowanych faktów.
 
-Trwa około 1,5 minuty; `pytest -m "not slow"` go pomija.
+Trwa około 3 minut; `pytest -m "not slow"` go pomija.
 """
 
 import json
@@ -79,6 +79,23 @@ def test_open_market_link_is_only_an_illusion_of_the_clock(
     assert timing["MXN po dacie"] > 0.5
     assert abs(timing["MXN ta sama chwila"]) < 0.1
     assert abs(timing["MXN wzór"] - timing["MXN zmierzone"]) < 0.1
+
+
+def test_usdt_adds_nothing_where_the_ordinary_market_is_open(
+    numbers: dict[str, dict[str, float]],
+) -> None:
+    colombia = numbers["7 Boliwia i P2P"]
+    assert colombia["Kolumbia, R² kursu rynkowego względem AR(1)"] > 0.1
+    assert abs(colombia["Kolumbia, R² USDT ponad kurs rynkowy"]) < 0.1
+
+
+def test_all_parts_agree_on_one_scale(result: Path) -> None:
+    table = pd.read_csv(
+        result / "report" / "tables" / "8_6_przeglad.csv", sep=";", encoding="utf-8-sig"
+    )
+    gain = table["R² ponad lepszy z prostych modeli"].str.replace("−", "-").str.replace(",", ".")
+    by_market = gain.astype(float).groupby(table["Rynek"])
+    assert by_market.max()["rynek działa"] < by_market.min()["rynek zamknięty lub ograniczony"]
 
 
 def test_information_from_closed_markets_is_found(result: Path) -> None:

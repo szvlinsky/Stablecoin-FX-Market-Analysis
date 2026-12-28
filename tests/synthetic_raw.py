@@ -238,7 +238,9 @@ class World:
                 )
             )  # fmt: skip
             years = pd.date_range("2016-01-01", "2023-01-01", freq="YS")
-            level = 0.2 if currency in CLOSED else 0.9
+            level = np.full(len(years), 0.2 if currency in CLOSED else 0.9)
+            if currency == "PEN":  # kraj, który otworzył rachunek w trakcie próby
+                level[years.year < 2020] = 0.2
             openness.append(
                 pd.DataFrame(
                     {"country": f"X{currency}", "year": years, "openness": level,

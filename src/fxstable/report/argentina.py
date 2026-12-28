@@ -71,6 +71,7 @@ FEATURES = {
     "spread_blue": "odchylenie blue od MEP",
     "spread_official": "odchylenie oficjalnego od MEP",
 }
+REGION = {"BRL": "night_brl", "MXN": "night_mxn"}  # nocne ruchy USDT w walutach regionu
 OPEN_MARKETS = ("BRL", "MXN", "PLN", "ZAR", "KRW", "IDR", "TRY")
 
 
@@ -218,7 +219,7 @@ def _election_weekend(market: Market, out: Output) -> None:
     )
 
 
-def _forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]]]:
+def overnight_forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]]]:
     """Kurs -> (panel z prognozami `overnight`, cechy modelu B)."""
     table, found = data.hypothesis("overnight"), {}
     for rate in RATES:
@@ -261,7 +262,7 @@ def _main(panels: Mapping[str, tuple[pd.DataFrame, list[str]]], start: int) -> p
 
 
 def _main_results(data: Inputs, market: Market, out: Output) -> None:
-    panels = _forecasts(data)
+    panels = overnight_forecasts(data)
     main = _main(panels, market.start)
     three = {str(c): 3 for c in main if str(c).startswith("p ")}
     out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
@@ -422,6 +423,59 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     out.quote(SECTION, {"najlepsze sesje z opisanym zdarzeniem": ((events != "–").sum(), 0)})
 
 
+def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
+    """Czy USDT/ARS wnosi więcej niż nocny ruch dolara w Brazylii i Meksyku (te same godziny)."""
+    cfg = data.settings.hypotheses.overnight
+    rows = []
+    for rate in RATES:
+        panel = overnight_panel(market.quotes[rate], market.prices, market.sessions)
+        days = pd.DatetimeIndex(panel["date"]).tz_localize("UTC")
+        close, morning = (
+            days[:-1] + cfg.close_hour_utc * HOUR,
+            days[1:] + cfg.origin_hour_utc * HOUR,
+        )
+        for currency, name in REGION.items():
+            prices = usdt_prices(data.silver, currency, "crypto_hourly")
+            before, after = (known_at(prices, at, 4 * HOUR).to_numpy() for at in (close, morning))
+            panel[name] = np.r_[np.nan, 100 * np.log(after / before)]
+        panel = panel.dropna(subset=["target", *THREE, *REGION.values()]).reset_index(drop=True)
+        for label, base in {
+            "ostatnia zmiana kursu": ["lag"],
+            "ostatnia zmiana kursu oraz BRL i MXN": ["lag", *REGION.values()],
+        }.items():
+            first, second = (
+                recursive_forecast(
+                    panel, "target", names, LinearRegression, start=RESTART, min_train=100
+                )
+                for names in (base, [*base, "night", "gap"])
+            )
+            test = panel["origin"] >= market.start
+            y, dates = panel.loc[test, "target"], panel.loc[test, "origin"]
+            first, second = first[test], second[test]
+            rows.append(
+                {
+                    "Kurs": rate,
+                    "Zmienne modelu A": label,
+                    "R² A": r2_oos(y, 0 * y, first),
+                    "R² B": r2_oos(y, 0 * y, second),
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, 1)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, 0)[1],
+                    "Sesje": len(y),
+                }
+            )
+    table = pd.DataFrame(rows)
+    out.table("6_8_kontrola_regionu", table, digits={"p DM (B a A)": 3, "p CW (B a A)": 3})
+    controlled = table[table["Zmienne modelu A"].str.contains("BRL")].set_index("Kurs")
+    out.quote(
+        SECTION,
+        {
+            f"{rate}, z BRL i MXN, {name}": (controlled.loc[rate, name], 3 if "p " in name else 2)
+            for rate in RATES
+            for name in ("R² A", "R² B", "p DM (B a A)", "p CW (B a A)")
+        },
+    )
+
+
 def _who_adjusts(market: Market, out: Output) -> None:
     """Czy lukę między USDT a kursem lokalnym zamyka następna zmiana kursu, czy USDT."""
     level = market.daily.apply(lambda prices: 100 * np.log(prices))
@@ -472,7 +526,7 @@ def _who_adjusts(market: Market, out: Output) -> None:
     )
 
 
-def _weekends(data: Inputs) -> pd.DataFrame:
+def weekends(data: Inputs) -> pd.DataFrame:
     """Rynki otwarte: ruch USDT w piątek po fixingu EBC i w weekend a poniedziałkowy fixing."""
     fixings, parts = data.silver["official_fixings"], []
     for currency in OPEN_MARKETS:
@@ -507,19 +561,25 @@ def _weekends(data: Inputs) -> pd.DataFrame:
     return weeks.assign(resolved=weeks["origin"] + 1, rw=0.0, month=month)
 
 
+def weekend_forecasts(weeks: pd.DataFrame) -> pd.DataFrame:
+    """Prognozy poniedziałkowego fixingu bez weekendowej zmiany ceny USDT (A) i z nią (B)."""
+    done = weeks.copy()
+    for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
+        done[version] = recursive_forecast(
+            done, "target", used, LinearRegression, start=RESTART, min_train=40
+        )
+    return done.dropna(subset=["B"])
+
+
 def _open_markets(data: Inputs, out: Output) -> None:
-    weeks = _weekends(data)
+    weeks = weekends(data)
     groups = {currency: weeks[weeks["currency"] == currency] for currency in OPEN_MARKETS}
     groups["razem bez TRY"] = weeks[weeks["currency"] != "TRY"]
     rows = []
     for label, part in groups.items():
         group = part.sort_values(["origin", "currency"]).reset_index(drop=True)
         fit = clustered_ols(group, "target", ["friday", "weekend"], "month")
-        for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
-            group[version] = recursive_forecast(
-                group, "target", used, LinearRegression, start=RESTART, min_train=40
-            )
-        test = group.dropna(subset=["B"])
+        test = weekend_forecasts(group)
         y, rw = test["target"], test["rw"]
         rows.append(
             {
@@ -561,5 +621,6 @@ def build(data: Inputs, out: Output) -> None:
     _main_results(data, market, out)
     _hour_of_forecast(market, out)
     _when_it_helps(data, market, out)
+    _beyond_the_region(data, market, out)
     _who_adjusts(market, out)
     _open_markets(data, out)

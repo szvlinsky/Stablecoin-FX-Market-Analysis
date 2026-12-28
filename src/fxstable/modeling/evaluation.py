@@ -33,6 +33,13 @@ def r2_oos(y: npt.ArrayLike, benchmark: npt.ArrayLike, forecast: npt.ArrayLike) 
     return float(1 - np.sum((actual - np.asarray(forecast, float)) ** 2) / base)
 
 
+def mae_gain(y: npt.ArrayLike, benchmark: npt.ArrayLike, forecast: npt.ArrayLike) -> float:
+    """1 - suma błędów bezwzględnych modelu / benchmarku: R² bez podnoszenia błędów do kwadratu."""
+    actual = np.asarray(y, float)
+    base = np.sum(np.abs(actual - np.asarray(benchmark, float)))
+    return float(1 - np.sum(np.abs(actual - np.asarray(forecast, float))) / base)
+
+
 def diebold_mariano(
     y: pd.Series, first: pd.Series, second: pd.Series, dates: pd.Series, horizon: int
 ) -> tuple[float, float]:
@@ -132,6 +139,48 @@ def clustered_ols(
     table = pd.DataFrame({"beta": beta, "se": errors, "t": beta / errors}, index=names)
     table["p"] = 2 * stats.t.sf(table["t"].abs(), groups - 1)
     return table.assign(clusters=groups, n=len(used))
+
+
+def wild_cluster_p(
+    frame: pd.DataFrame,
+    target: str,
+    columns: Sequence[str],
+    cluster: str,
+    *,
+    draws: int = 9999,
+    seed: int = 0,
+) -> float:
+    """p-wartość pierwszej z `columns` w regresji z efektami stałymi klastrów (wild bootstrap).
+
+    Cameron, Gelbach i Miller (2008): przy założeniu zerowego współczynnika znak reszt losujemy
+    osobno dla każdego klastra i sprawdzamy, jak często |t| dorównuje wartości z danych. Zwykły
+    błąd klastrowany jest za mały, gdy klastrów jest niewiele albo kilka z nich dominuje.
+    """
+    names = [target, *columns]
+    used = frame.dropna(subset=names)
+    values = used[names].astype(float)
+    data = (values - values.groupby(used[cluster]).transform("mean")).to_numpy()
+    y, x = data[:, 0], data[:, 1:]
+    codes, labels = pd.factorize(used[cluster])
+    groups, rest = len(labels), x[:, 1:]
+    fitted = rest @ np.linalg.lstsq(rest, y, rcond=None)[0] if rest.shape[1] else 0 * y
+
+    def by_cluster(rows: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        total = np.zeros((groups, *rows.shape[1:]))
+        np.add.at(total, codes, rows)
+        return total
+
+    kept, flipped = by_cluster(x * fitted[:, None]), by_cluster(x * (y - fitted)[:, None])
+    squares = by_cluster(x[:, :, None] * x[:, None, :])
+    bread = np.linalg.inv(x.T @ x)
+    signs = np.random.default_rng(seed).choice([-1.0, 1.0], size=(draws, groups))
+    signs = np.vstack([np.ones(groups), signs])  # pierwszy wiersz to dane bez zmian
+    moments = kept + signs[:, :, None] * flipped
+    beta = moments.sum(axis=1) @ bread
+    scores = moments - np.einsum("gij,dj->dgi", squares, beta)
+    errors = np.sqrt(((scores @ bread[0]) ** 2).sum(axis=1))
+    ratio = np.abs(beta[:, 0]) / errors
+    return float(np.mean(ratio[1:] >= ratio[0] * (1 - 1e-9)))
 
 
 def recursive_forecast(
