@@ -12,15 +12,19 @@ dependencies = [
     "duckdb>=2.0.1",
     "dvc>=3.67.1",
     "httpx>=0.29.0",
-    "ipykernel>=7.4.0",
     "jinja2>=3.1.6",
+    "joblib>=1.5",
     "matplotlib>=3.11.2",
+    "optuna>=4.0",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.16",
     "typer>=0.29.3",
+    "xgboost-cpu>=3.4.1",
     "yfinance>=1.7.0",
 ]
 
@@ -41,15 +45,11 @@ dev = [
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
-modeling = [ # modele (fxstable.modeling i notatniki), strojenie (Optuna) i wyjaśnienia (SHAP)
+notebooks = [ # tylko robocze notatniki; pakiet i CI ich nie potrzebują
     "catboost>=1.2.8",
-    "joblib>=1.5",
+    "ipykernel>=7.4.0",
     "lightgbm>=4.6",
-    "optuna>=4.0",
-    "scikit-learn>=1.9.1",
-    "scipy>=1.16",
     "shap>=0.50",
-    "xgboost-cpu>=3.4.1",
 ]
 tracking = [ # dziennik prób (fxstable evaluate --track); poza domyślnymi grupami, bo to ok. 30 pakietów
     "mlflow>=3",
@@ -74,11 +74,14 @@ files = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --cov=fxstable --cov-report=term-missing"
-markers = ["integration: testy uderzające w prawdziwe API (pomijane w CI)"]
+markers = [
+    "integration: testy uderzające w prawdziwe API (pomijane w CI)",
+    "slow: cały potok na sztucznych danych (w CI zawsze)",
+]
 
 [[tool.mypy.overrides]]
 module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*", "mlflow.*"]
 ignore_missing_imports = true
 
 [tool.uv]
-default-groups = ["dev", "modeling"]
+default-groups = ["dev", "notebooks"]

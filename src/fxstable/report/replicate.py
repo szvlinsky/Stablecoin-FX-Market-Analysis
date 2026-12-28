@@ -16,7 +16,7 @@ import pandas as pd
 
 from fxstable.config import Settings
 from fxstable.features.dataset import FeaturePaths, run_features
-from fxstable.features.hypotheses import run_hypotheses
+from fxstable.features.hypotheses.build import run_hypotheses
 from fxstable.modeling.experiments import KEYS, evaluate, save
 from fxstable.preprocessing.pipeline import Paths, run_panel, run_select, run_standardize
 from fxstable.report.build import build_report

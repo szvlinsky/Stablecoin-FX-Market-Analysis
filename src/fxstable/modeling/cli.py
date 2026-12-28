@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -17,6 +18,8 @@ from fxstable.config import (
     load_settings,
 )
 from fxstable.features.registry import FeatureError
+
+log = logging.getLogger(__name__)
 
 SHOWN = ["task", "horizon", "group", "model", "n", "r2_a", "r2_b", "p_dm_b_vs_a", "p_cw_holm"]
 
@@ -81,9 +84,12 @@ def evaluate_command(
             files = save(result, output_dir, output_dir)
         elif not variant:
             files = save(result, DEFAULT_EVALUATION_DIR, DEFAULT_EVALUATION_REPORTS_DIR)
-        typer.echo(f"\nZapisano: {files[0].parent}" if files else "\nWariant: plików nie zapisano.")
+        if files:
+            log.info("zapisano: %s", files[0].parent)
+        else:
+            log.info("wariant: plików nie zapisano")
         if track:
-            typer.echo(f"MLflow: {log_evaluation(result, settings, [params, *files])} przebiegów")
+            log.info("MLflow: %d przebiegów", log_evaluation(result, settings, [params, *files]))
     except (FeatureError, TrackingError) as exc:
-        typer.echo(f"BŁĄD: {exc}", err=True)
+        log.error("%s", exc)
         raise typer.Exit(code=1) from exc

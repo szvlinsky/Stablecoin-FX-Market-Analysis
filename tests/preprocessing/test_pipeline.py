@@ -21,7 +21,6 @@ from fxstable.ingestion.datasets import (  # noqa: E402
 )
 from fxstable.ingestion.storage import RawStore  # noqa: E402
 from fxstable.preprocessing.pipeline import (  # noqa: E402
-    TABLE_KEYS,
     Paths,
     run_panel,
     run_select,
@@ -173,9 +172,10 @@ def test_full_pipeline_produces_panel_without_violations(raw_dir: Path, settings
     assert report["invariants"]["duplicated_currency_date"] == 0
     assert all(count == 0 for count in report["invariants"].values())
 
-    rows = {name: len(pd.read_parquet(paths.table(name))) for name in TABLE_KEYS}
-    assert rows["official_fixings"] == 3  # 28-30 stycznia: nic po końcu próby
-    assert rows["p2p_prices"] == 0  # brak źródła daje pustą tabelę o znanym kontrakcie
+    fixings = pd.read_parquet(paths.table("official_fixings"))
+    assert len(fixings) == 3  # 28-30 stycznia: nic po końcu próby
+    # brak źródła daje pustą tabelę o znanym kontrakcie
+    assert pd.read_parquet(paths.table("p2p_prices")).empty
 
     crypto = pd.read_parquet(paths.table("crypto_daily"))
     assert crypto["date"].min() == pd.Timestamp("2026-01-01", tz="UTC")  # historia sprzed próby

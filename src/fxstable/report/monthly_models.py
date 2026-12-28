@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from fxstable.features.hypotheses import month_code
+from fxstable.features.hypotheses.monthly import month_code
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos
 from fxstable.modeling.metrics import clark_west, holm
 from fxstable.report.inputs import Inputs

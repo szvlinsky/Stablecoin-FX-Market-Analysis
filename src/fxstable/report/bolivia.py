@@ -7,7 +7,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses import official_table, usdt_prices
+from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.hypotheses.official import official_table
 from fxstable.features.ops import known_at
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast
 from fxstable.modeling.metrics import clark_west

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Annotated
 
@@ -15,7 +16,9 @@ from fxstable.config import (
     load_settings,
 )
 from fxstable.features.dataset import FeaturePaths, run_features
-from fxstable.features.hypotheses import run_hypotheses
+from fxstable.features.hypotheses.build import run_hypotheses
+
+log = logging.getLogger(__name__)
 
 Params = Annotated[Path, typer.Option(help="Plik konfiguracji")]
 SilverDir = Annotated[Path, typer.Option("--processed-dir", help="Katalog silver")]
@@ -34,8 +37,8 @@ def features_command(
         load_settings(params), FeaturePaths(processed_dir, features_dir, reports_dir)
     )
     rows, unavailable = sum(report["rows"].values()), report["groups_without_data"]
-    typer.echo(
-        f"gold: {rows} wierszy, {len(report['rows'])} walut; grupy bez danych: {unavailable}"
+    log.info(
+        "gold: %d wierszy, %d walut; grupy bez danych: %s", rows, len(report["rows"]), unavailable
     )
 
 
@@ -50,4 +53,5 @@ def hypotheses_command(
         load_settings(params), FeaturePaths(processed_dir, features_dir, reports_dir)
     )
     for name, info in report.items():
-        typer.echo(f"{name}: {info['rows_with_target']} wierszy, {info['first']} do {info['last']}")
+        rows = info["rows_with_target"]
+        log.info("%s: %d wierszy, %s do %s", name, rows, info["first"], info["last"])

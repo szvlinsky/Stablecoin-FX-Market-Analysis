@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from fxstable.cli import app
 from fxstable.config import Settings, Split
 from fxstable.features.dataset import build_dataset
-from fxstable.features.hypotheses import TABLES
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.registry import FeatureError
 from fxstable.features.settings import FeaturesConfig
 from fxstable.modeling import cli, experiments

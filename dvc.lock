@@ -5,16 +5,16 @@ stages:
     deps:
     - path: src/fxstable/cli.py
       hash: md5
-      md5: 171a63eb8703bf03089b6d54da9dca51
-      size: 6919
+      md5: 0eb0bda19963845b7f6113bc540f0bd0
+      size: 7289
     - path: src/fxstable/config.py
       hash: md5
-      md5: 61425df43c3b05268283e29c509e7507
-      size: 13101
+      md5: b2fdfa3769452741f9a6b0ccd00a1a70
+      size: 13336
     - path: src/fxstable/ingestion
       hash: md5
-      md5: 956e60ff93d41bbb02b47b667365c977.dir
-      size: 84746
+      md5: a926d94ef9e044c86a68eef586533a4c.dir
+      size: 84525
       nfiles: 24
     params:
       params.yaml:
@@ -236,10 +236,14 @@ stages:
       hash: md5
       md5: f5610618b868323df0776a2d01b9d1f0
       size: 4949
+    - path: src/fxstable/contracts.py
+      hash: md5
+      md5: 4416f3dbcdabda36ee27d28f49dfbfec
+      size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 28bf12f2fa22721f8431d15d54643215.dir
-      size: 64600
+      md5: 4becd627473e23b38c08bbebbf0f8011.dir
+      size: 62898
       nfiles: 14
     params:
       params.yaml:
@@ -311,10 +315,14 @@ stages:
       hash: md5
       md5: f5610618b868323df0776a2d01b9d1f0
       size: 4949
+    - path: src/fxstable/contracts.py
+      hash: md5
+      md5: 4416f3dbcdabda36ee27d28f49dfbfec
+      size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 28bf12f2fa22721f8431d15d54643215.dir
-      size: 64600
+      md5: 4becd627473e23b38c08bbebbf0f8011.dir
+      size: 62898
       nfiles: 14
     params:
       params.yaml:
@@ -397,10 +405,14 @@ stages:
       hash: md5
       md5: dbf464ddb87155fc9e54719bdbce43a5
       size: 5522
+    - path: src/fxstable/contracts.py
+      hash: md5
+      md5: 4416f3dbcdabda36ee27d28f49dfbfec
+      size: 3301
     - path: src/fxstable/preprocessing
       hash: md5
-      md5: 28bf12f2fa22721f8431d15d54643215.dir
-      size: 64600
+      md5: 4becd627473e23b38c08bbebbf0f8011.dir
+      size: 62898
       nfiles: 14
     params:
       params.yaml:
@@ -466,11 +478,15 @@ stages:
       hash: md5
       md5: 9f377884ff8b878eab722213f1036e58
       size: 4069694
+    - path: src/fxstable/contracts.py
+      hash: md5
+      md5: 4416f3dbcdabda36ee27d28f49dfbfec
+      size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 791fa43c59de14dfe2877f53ba849f57.dir
-      size: 55238
-      nfiles: 9
+      md5: 12976e76362b0e80f38735dc02d4681a.dir
+      size: 59671
+      nfiles: 17
     params:
       params.yaml:
         features:
@@ -606,11 +622,15 @@ stages:
       hash: md5
       md5: dbf464ddb87155fc9e54719bdbce43a5
       size: 5522
+    - path: src/fxstable/contracts.py
+      hash: md5
+      md5: 4416f3dbcdabda36ee27d28f49dfbfec
+      size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 791fa43c59de14dfe2877f53ba849f57.dir
-      size: 55238
-      nfiles: 9
+      md5: 12976e76362b0e80f38735dc02d4681a.dir
+      size: 59671
+      nfiles: 17
     params:
       params.yaml:
         hypotheses:
@@ -696,6 +716,10 @@ stages:
       hash: md5
       md5: b7f59ad8cb0fc153a061811de3c8e50f
       size: 238341
+    - path: src/fxstable/features/hypotheses/specs.py
+      hash: md5
+      md5: f5b6f352cde6b5e81418e66a7c9b17c7
+      size: 2044
     - path: src/fxstable/modeling/data.py
       hash: md5
       md5: 8dbd90f52524888e5e32486d065d3256
@@ -706,8 +730,8 @@ stages:
       size: 8015
     - path: src/fxstable/modeling/experiments.py
       hash: md5
-      md5: 01af15a71d6fff8ed47ae388d713dcef
-      size: 17179
+      md5: a051cd90795380f3e933f7806f6b6448
+      size: 17185
     - path: src/fxstable/modeling/metrics.py
       hash: md5
       md5: a7a82057141632e1925d6bcd07621d71
@@ -839,24 +863,20 @@ stages:
       md5: b1f4f0d2c4f6945f8e31972abd7c9b52.dir
       size: 28241062
       nfiles: 14
-    - path: src/fxstable/audit/fx_timing.py
-      hash: md5
-      md5: 99b30fb0262b0dfc0000ccb381d9555b
-      size: 16826
     - path: src/fxstable/features
       hash: md5
-      md5: 791fa43c59de14dfe2877f53ba849f57.dir
-      size: 55238
-      nfiles: 9
+      md5: 12976e76362b0e80f38735dc02d4681a.dir
+      size: 59671
+      nfiles: 17
     - path: src/fxstable/modeling
       hash: md5
-      md5: 57c05d62e7f4c2db564f2f46a71f9da3.dir
-      size: 54673
-      nfiles: 11
+      md5: 93e4e292c6c058d6f0b0b615f139e925.dir
+      size: 52790
+      nfiles: 10
     - path: src/fxstable/report
       hash: md5
-      md5: 8fc40075dd2cf9ea388c39c002d162f9.dir
-      size: 115014
+      md5: 568122729255dcd0b3215c8e2311d3ee.dir
+      size: 115232
       nfiles: 14
     - path: src/fxstable/viz
       hash: md5

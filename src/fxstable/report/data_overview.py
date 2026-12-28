@@ -7,8 +7,8 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
-from fxstable.audit.fx_timing import audit_fixings
-from fxstable.features.hypotheses import usdt_prices
+from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.timing import audit_fixings
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
 from fxstable.viz import charts, theme

@@ -27,7 +27,7 @@ stages:
 
   select:
     cmd: uv run fxstable preprocess select
-    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
+    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py, src/fxstable/contracts.py]
     params:
       - sample.start
       - sample.raw_asof
@@ -44,7 +44,7 @@ stages:
 
   standardize:
     cmd: uv run fxstable preprocess standardize
-    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py]
+    deps: [data/raw, src/fxstable/preprocessing, src/fxstable/catalog.py, src/fxstable/contracts.py]
     params: [sample, preprocess.flags, preprocess.max_age_days.ccxt]
     outs:
       - data/processed/crypto_daily.parquet
@@ -68,6 +68,7 @@ stages:
       - data/processed/reference_daily.parquet
       - data/processed/series_selection.parquet
       - data/processed/series_candidates.parquet
+      - src/fxstable/contracts.py
       - src/fxstable/preprocessing
     params:
       - sample
@@ -86,6 +87,7 @@ stages:
     cmd: uv run fxstable features
     deps:
       - data/processed/panel_daily.parquet
+      - src/fxstable/contracts.py
       - src/fxstable/features
     params:
       - sample
@@ -107,6 +109,7 @@ stages:
       - data/processed/p2p_prices.parquet
       - data/processed/reference_daily.parquet
       - data/processed/series_selection.parquet
+      - src/fxstable/contracts.py
       - src/fxstable/features
     params:
       - hypotheses
@@ -126,6 +129,7 @@ stages:
       - data/features/hypotheses/monthly.parquet
       - data/features/hypotheses/overnight.parquet
       - data/features/hypotheses/official.parquet
+      - src/fxstable/features/hypotheses/specs.py
       - src/fxstable/modeling/data.py
       - src/fxstable/modeling/evaluation.py
       - src/fxstable/modeling/experiments.py
@@ -151,7 +155,6 @@ stages:
       - data/processed
       - data/features
       - data/evaluation
-      - src/fxstable/audit/fx_timing.py
       - src/fxstable/features
       - src/fxstable/modeling
       - src/fxstable/report

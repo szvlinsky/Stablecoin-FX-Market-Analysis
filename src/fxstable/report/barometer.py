@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses import month_code
+from fxstable.features.hypotheses.monthly import month_code
 from fxstable.modeling.evaluation import (
     auroc,
     clustered_ols,

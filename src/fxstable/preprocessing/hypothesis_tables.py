@@ -6,8 +6,15 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from fxstable.contracts import Table
 from fxstable.preprocessing.candles import HOURLY
-from fxstable.preprocessing.schemas import conform, empty
+from fxstable.preprocessing.schemas import (
+    CRYPTO_HOURLY,
+    FX_HOURLY,
+    MONTHLY_RATES,
+    OFFICIAL_FIXINGS,
+    P2P_PRICES,
+)
 
 P2P_TOLERANCE = pd.Timedelta(minutes=20)  # oferty kupna i sprzedaży z tego samego zrzutu
 
@@ -15,17 +22,17 @@ P2P_TOLERANCE = pd.Timedelta(minutes=20)  # oferty kupna i sprzedaży z tego sam
 def crypto_hourly(candles: pd.DataFrame) -> pd.DataFrame:
     """Świece godzinowe giełd (tylko dodatnie ceny)."""
     if candles.empty:
-        return empty("crypto_hourly")
+        return CRYPTO_HOURLY.empty()
     hours = candles[(candles["timeframe"] == HOURLY) & (candles["close"] > 0)]
     hours = hours.sort_values(["venue", "symbol", "open_time_utc"])
-    return conform(hours, "crypto_hourly")
+    return CRYPTO_HOURLY.conform(hours)
 
 
 def fx_hourly(bars: pd.DataFrame) -> pd.DataFrame:
     """Świece godzinowe kursów z Yahoo (tylko dodatnie ceny)."""
     if bars.empty:
-        return empty("fx_hourly")
-    return conform(bars[bars["close"] > 0].sort_values(["pair", "open_time_utc"]), "fx_hourly")
+        return FX_HOURLY.empty()
+    return FX_HOURLY.conform(bars[bars["close"] > 0].sort_values(["pair", "open_time_utc"]))
 
 
 def official_fixings(fixings: pd.DataFrame) -> pd.DataFrame:
@@ -35,7 +42,7 @@ def official_fixings(fixings: pd.DataFrame) -> pd.DataFrame:
     z tego samego dnia jest kursem do dolara z tej samej chwili.
     """
     if fixings.empty:
-        return empty("official_fixings")
+        return OFFICIAL_FIXINGS.empty()
     euro = fixings[fixings["base_ccy"] == "EUR"]
     dollar = euro[euro["quote_ccy"] == "USD"].set_index("date")["value"]
     cross = euro[euro["quote_ccy"] != "USD"]
@@ -43,7 +50,7 @@ def official_fixings(fixings: pd.DataFrame) -> pd.DataFrame:
     direct = fixings[fixings["base_ccy"] == "USD"]
     out = pd.concat([direct, cross], ignore_index=True).dropna(subset=["value"])
     out = out.rename(columns={"quote_ccy": "currency", "value": "rate"})
-    return conform(out.sort_values(["source", "currency", "date"]), "official_fixings")
+    return OFFICIAL_FIXINGS.conform(out.sort_values(["source", "currency", "date"]))
 
 
 def monthly_rates(cper: pd.DataFrame, openness: pd.DataFrame) -> pd.DataFrame:
@@ -53,7 +60,7 @@ def monthly_rates(cper: pd.DataFrame, openness: pd.DataFrame) -> pd.DataFrame:
     grupy krajów, nie jest cechą modelu.
     """
     if cper.empty:
-        return empty("monthly_rates")
+        return MONTHLY_RATES.empty()
     out = cper.sort_values(["currency", "month"]).copy()
     out["openness"] = np.nan
     if not openness.empty:
@@ -62,20 +69,20 @@ def monthly_rates(cper: pd.DataFrame, openness: pd.DataFrame) -> pd.DataFrame:
         year = (out["month"].dt.year - 1).clip(upper=int(years.max()))
         keys = pd.MultiIndex.from_arrays([out["country"], year])
         out["openness"] = table.reindex(keys).to_numpy()
-    return conform(out, "monthly_rates")
+    return MONTHLY_RATES.conform(out)
 
 
-def snapshot(rows: pd.DataFrame, name: str) -> pd.DataFrame:
+def snapshot(rows: pd.DataFrame, table: Table) -> pd.DataFrame:
     """Zrzuty z chwili pobrania (ogłoszenia i ceny platform P2P): tylko kontrakt kolumn."""
     if rows.empty:
-        return empty(name)
-    return conform(rows.sort_values("time_utc", kind="stable"), name)
+        return table.empty()
+    return table.conform(rows.sort_values("time_utc", kind="stable"))
 
 
 def p2p_prices(prices: pd.DataFrame) -> pd.DataFrame:
     """Mediana ofert kupna i sprzedaży z jednego zrzutu oraz ich średnia (`mid`)."""
     if prices.empty:
-        return empty("p2p_prices")
+        return P2P_PRICES.empty()
     parts = []
     for (platform, fiat), group in prices.groupby(["platform", "fiat"]):
         sides = {str(name): g.sort_values("time_utc") for name, g in group.groupby("side")}
@@ -95,4 +102,4 @@ def p2p_prices(prices: pd.DataFrame) -> pd.DataFrame:
             part["mid"] = (part["buy"] + part["sell"]) / 2
             part["available_at_utc"] = part[["available_at_utc", "sell_known_utc"]].max(axis=1)
         parts.append(part.assign(platform=str(platform), fiat=str(fiat)))
-    return conform(pd.concat(parts, ignore_index=True), "p2p_prices")
+    return P2P_PRICES.conform(pd.concat(parts, ignore_index=True))

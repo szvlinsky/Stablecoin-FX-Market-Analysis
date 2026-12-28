@@ -1548,15 +1548,19 @@ dependencies = [
     { name = "duckdb" },
     { name = "dvc" },
     { name = "httpx" },
-    { name = "ipykernel" },
     { name = "jinja2" },
+    { name = "joblib" },
     { name = "matplotlib" },
+    { name = "optuna" },
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "typer" },
+    { name = "xgboost-cpu" },
     { name = "yfinance" },
 ]
 
@@ -1570,15 +1574,11 @@ dev = [
     { name = "ruff" },
     { name = "types-pyyaml" },
 ]
-modeling = [
+notebooks = [
     { name = "catboost" },
-    { name = "joblib" },
+    { name = "ipykernel" },
     { name = "lightgbm" },
-    { name = "optuna" },
-    { name = "scikit-learn" },
-    { name = "scipy" },
     { name = "shap" },
-    { name = "xgboost-cpu" },
 ]
 tracking = [
     { name = "mlflow" },
@@ -1590,15 +1590,19 @@ requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "dvc", specifier = ">=3.67.1" },
     { name = "httpx", specifier = ">=0.29.0" },
-    { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "joblib", specifier = ">=1.5" },
     { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "optuna", specifier = ">=4.0" },
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "scikit-learn", specifier = ">=1.9.1" },
+    { name = "scipy", specifier = ">=1.16" },
     { name = "typer", specifier = ">=0.29.3" },
+    { name = "xgboost-cpu", specifier = ">=3.4.1" },
     { name = "yfinance", specifier = ">=1.7.0" },
 ]
 
@@ -1612,15 +1616,11 @@ dev = [
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261122" },
 ]
-modeling = [
+notebooks = [
     { name = "catboost", specifier = ">=1.2.8" },
-    { name = "joblib", specifier = ">=1.5" },
+    { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "lightgbm", specifier = ">=4.6" },
-    { name = "optuna", specifier = ">=4.0" },
-    { name = "scikit-learn", specifier = ">=1.9.1" },
-    { name = "scipy", specifier = ">=1.16" },
     { name = "shap", specifier = ">=0.50" },
-    { name = "xgboost-cpu", specifier = ">=3.4.1" },
 ]
 tracking = [{ name = "mlflow", specifier = ">=3" }]
 

@@ -7,7 +7,7 @@ import pandas as pd
 from matplotlib.figure import Figure
 from sklearn.linear_model import LinearRegression  # type: ignore[import-untyped]
 
-from fxstable.features.hypotheses import usdt_prices
+from fxstable.features.hypotheses.inputs import usdt_prices
 from fxstable.features.ops import excess, known_at
 from fxstable.modeling.evaluation import r2_oos, recursive_forecast
 from fxstable.modeling.metrics import clark_west, holm

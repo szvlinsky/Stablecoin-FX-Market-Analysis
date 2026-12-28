@@ -37,7 +37,8 @@ def test_every_stage_dependency_is_either_in_the_repo_or_produced_by_a_stage() -
     }
     for name, stage in STAGES.items():
         for dep in stage.get("deps", []):
-            assert dep in outs or (Path(PROJECT_ROOT) / dep).exists(), f"{name}: brak {dep}"
+            produced = any(out == dep or out.startswith(f"{dep}/") for out in outs)
+            assert produced or (Path(PROJECT_ROOT) / dep).exists(), f"{name}: brak {dep}"
 
 
 def _value(dotted: str) -> Any:

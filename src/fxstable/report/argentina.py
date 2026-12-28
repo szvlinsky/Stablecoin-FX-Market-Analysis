@@ -10,14 +10,11 @@ import pandas as pd
 from joblib import Parallel, delayed  # type: ignore[import-untyped]
 from sklearn.linear_model import LinearRegression  # type: ignore[import-untyped]
 
-from fxstable.features.hypotheses import (
-    TABLES,
-    overnight_panel,
-    session_days,
-    timing_profile,
-    usdt_prices,
-)
+from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.hypotheses.overnight import overnight_panel, session_days
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.ops import known_at
+from fxstable.features.timing import timing_profile
 from fxstable.modeling.evaluation import (
     clustered_ols,
     diebold_mariano,

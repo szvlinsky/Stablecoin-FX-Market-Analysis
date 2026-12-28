@@ -13,12 +13,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from fxstable.audit.scope import scope_diagnostics, scope_violations
 from fxstable.config import Settings
 from fxstable.features.dataset import build_dataset
-from fxstable.features.hypotheses import TABLES, build_tables, read_silver
+from fxstable.features.hypotheses.build import build_tables
+from fxstable.features.hypotheses.inputs import read_silver
+from fxstable.features.hypotheses.specs import TABLES
 from fxstable.features.targets import max_calendar_span
 from fxstable.modeling.data import load_featureset
-from fxstable.modeling.scope import scope_diagnostics, scope_violations
 from fxstable.preprocessing.panel import build_currency_panel
 from fxstable.preprocessing.selection import picks_for
 
@@ -38,10 +40,10 @@ def _is_target(column: str) -> bool:
     return prefix in {"y", "v", "end"} and prefix != column
 
 
-def check_gold_keys(data: pd.DataFrame) -> Check:
+def check_gold_rows(data: pd.DataFrame) -> Check:
+    """Unikalność kluczy sprawdza już zapis tabeli (`fxstable.contracts`)."""
     numeric = data.select_dtypes("number").to_numpy(dtype=float)
     problems = {
-        "duplikaty": int(data.duplicated(["currency", "date"]).sum()),
         "nie dzień roboczy": int((data["date"].dt.day_of_week > 4).sum()),
         "nieposortowane": int(
             not data.equals(data.sort_values(["currency", "date"], ignore_index=True))
@@ -50,7 +52,7 @@ def check_gold_keys(data: pd.DataFrame) -> Check:
         "wartości inf": int(np.isinf(numeric).sum()),
     }
     bad = {k: v for k, v in problems.items() if v}
-    return Check("gold: klucze, kolejność, brak inf", not bad, str(bad or "ok"))
+    return Check("gold: kolejność, dni robocze, brak inf", not bad, str(bad or "ok"))
 
 
 def check_targets(data: pd.DataFrame, horizons: list[int], vol_horizons: list[int]) -> Check:
@@ -335,7 +337,7 @@ def run_data_checks(
     cfg = settings.features
     scope_check, diag = check_scopes(settings, features)
     steps: list[Callable[[], Check]] = [
-        lambda: check_gold_keys(data),
+        lambda: check_gold_rows(data),
         lambda: check_targets(data, cfg.horizons, cfg.vol_horizons),
         lambda: check_gold_matches_panel(data, panel, settings),
         lambda: check_prospective_untouched(

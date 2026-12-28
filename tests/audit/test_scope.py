@@ -5,11 +5,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from fxstable.audit.scope import scope_diagnostics, scope_violations
 from fxstable.config import CurrencyRules, Split
 from fxstable.features.dataset import build_dataset
 from fxstable.features.settings import FeaturesConfig
 from fxstable.modeling.data import FeatureSet
-from fxstable.modeling.scope import scope_diagnostics, scope_violations
 
 SPLIT = Split(initial_train_end=date(2026, 1, 9), oos_start=date(2026, 1, 20))
 RULES = CurrencyRules(apply_to=["pooled"], min_train_rows=15, min_ar1=-0.15, min_vr5=0.8)
