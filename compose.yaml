@@ -1,0 +1,13 @@
+# docker compose up --build; porty są dostępne tylko z tego komputera
+services:
+  app:
+    build: .
+    image: fxstable
+    ports: ["127.0.0.1:8501:8501"]
+    volumes: ["./data:/app/data:ro"]
+  api:
+    image: fxstable
+    depends_on: [app] # korzysta z obrazu zbudowanego dla `app`
+    command: uvicorn fxstable.app.api:app --host 0.0.0.0
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./data:/app/data:ro"]

@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, dev]
+  workflow_call: # testy przed wydaniem (release.yml)
 
 jobs:
   checks:
@@ -16,8 +17,16 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --locked --no-group notebooks
+      - run: uv sync --locked --no-group notebooks --group app --group tracking
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest -m "not integration"
+
+  image: # obraz musi się zbudować, zanim powstanie wydanie
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fxstable .
+      - run: docker run --rm fxstable python -c "import fxstable.app.api, fxstable.app.dashboard"

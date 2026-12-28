@@ -1,0 +1,11 @@
+# tylko to, czego potrzebuje aplikacja; dane i klucze nigdy nie trafiają do obrazu
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!params.yaml
+!src
+!docs
+!reports/thesis/tables
+!.streamlit
+**/__pycache__
