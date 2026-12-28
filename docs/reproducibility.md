@@ -26,7 +26,7 @@ Trzy miesiące to mało na wniosek o samych nowych danych: test miesięczny ma w
 a MFW publikuje dane z opóźnieniem. Kolumna `_recent` pokazuje kierunek, a nie rozstrzyga hipotezy.
 
 Pojedyncze sekcje raportu liczy `uv run fxstable report barometer argentina` (nazwy: `data`, `timing`, `daily`,
-`barometer`, `monthly`, `argentina`, `bolivia`).
+`barometer`, `monthly`, `argentina`, `bolivia`, `synthesis`).
 
 ## Praca z DVC
 

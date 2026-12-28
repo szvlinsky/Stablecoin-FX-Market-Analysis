@@ -18,9 +18,12 @@ Model B to model A i cechy stablecoinów. R² jest liczone poza próbą względe
 | Hipoteza | Rynek | Wynik |
 |---|---|---|
 | H1 | otwarty (TRY, BRL, MXN, PLN) | Brak istotnej poprawy. Silny związek premii z kursem (korelacja 0,79–0,93 dla BRL, MXN i PLN) powstaje z łączenia danych po dacie. W tej samej chwili wynosi od -0,01 do 0,12. |
-| H2 | zamknięty rachunek kapitałowy (59 walut MFW w panelu) | Premia poprzedza osłabienie kursu oficjalnego: R² 27%, 37% i 43% na 3, 6 i 12 miesięcy. Bez ARS i NGN R² na 6 miesięcy spada do 8%. |
+| H2 | zamknięty rachunek kapitałowy (59 walut MFW w panelu) | Premia poprzedza osłabienie kursu oficjalnego: R² 27%, 37% i 43% na 3, 6 i 12 miesięcy. Bez ARS i NGN R² na 6 miesięcy spada do 8%. Premia z cen USDT daje prawie ten sam wynik (7 walut). |
 | H3 | Argentyna między sesjami | Nocny ruch USDT daje R² 16% dla MEP i 21% dla CCL. Po korekcie Holma p = 0,065, a przewaga skupia się w kilku sesjach. |
 | H4 | Boliwia, cena P2P | Pilotaż na 84 dniach: bez istotnej przewagi nad modelem AR(1). W Kolumbii USDT wyprzedza kurs TRM, ale nie wnosi nic ponad zwykły rynek. |
+
+Wspólny test ([synthesis.py](src/fxstable/report/synthesis.py)) jest zgodny z tym podziałem: premia działa silniej przy
+zamkniętym rachunku (p ≤ 0,006). Bez ARS i NGN różnica nie jest jednak istotna.
 
 Wszystkie liczby z pracy są w [numbers.json](reports/thesis/numbers.json), a tabele w [reports/thesis](reports/thesis/tables).
 
