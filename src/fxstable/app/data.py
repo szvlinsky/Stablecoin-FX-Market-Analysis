@@ -42,6 +42,15 @@ def thesis_table(name: str) -> pd.DataFrame:
     return pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str).fillna("")
 
 
+def overview() -> pd.DataFrame:
+    """Tabela wszystkich przypadków pracy z liczbami zamiast tekstu."""
+    table = thesis_table("8_6_przeglad")
+    for name in table.columns.difference(["Przypadek", "Rynek"]):
+        plain = table[name].str.replace("−", "-").str.replace(",", ".")
+        table[name] = pd.to_numeric(plain.str.replace(r"\s", "", regex=True), errors="coerce")
+    return table
+
+
 def replications(folder: Path = DEFAULT_REPLICATIONS_DIR) -> dict[str, pd.DataFrame]:
     """Porównania zapisane przez `fxstable replicate`: koniec próby -> miary pracy i nowe."""
     found = sorted(folder.glob("*/comparison_metrics.csv"))

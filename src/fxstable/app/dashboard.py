@@ -15,17 +15,44 @@ from fxstable.app.data import (
     MODEL_CARD,
     has_data,
     load_inputs,
+    overview,
     replications,
     thesis_table,
 )
 from fxstable.modeling.evaluation import r2_oos
 from fxstable.modeling.settings import ExperimentName
-from fxstable.report.barometer import ACCOUNTS, TWO, monthly_frames
+from fxstable.report.barometer import ACCOUNTS, monthly_frames, warning_panel
 from fxstable.report.inputs import Inputs
 from fxstable.report.quote_timing import ORDER
+from fxstable.report.synthesis import MARKET
 from fxstable.viz.theme import INK, NEUTRAL, ROLES, number
 
-DAYS = alt.Axis(format="%d.%m.%Y")
+DAYS, YEARS = alt.Axis(format="%d.%m.%Y"), alt.Axis(format="%Y", tickCount="year")
+COMMA = alt.Axis(labelExpr="replace(datum.label, '.', ',')")
+MONTH = alt.Tooltip("data:T", format="%m.%Y")
+GAIN = "R² ponad lepszy z prostych modeli"
+VERDICTS = [
+    {
+        "Hipoteza": "H1: rynek otwarty",
+        "Ocena": "wyniki zgodne",
+        "Dlaczego": "brak istotnej poprawy w żadnym horyzoncie",
+    },
+    {
+        "Hipoteza": "H2: zamknięty rachunek kapitałowy",
+        "Ocena": "częściowo zgodne",
+        "Dlaczego": "poprawa istotna, ale jej większość pochodzi z Argentyny i Nigerii",
+    },
+    {
+        "Hipoteza": "H3: rynek zamknięty w nocy (Argentyna)",
+        "Ocena": "warunkowo zgodne",
+        "Dlaczego": "pomaga po nocach z dużą zmianą, w spokojnym 2026 r. już nie",
+    },
+    {
+        "Hipoteza": "H4: kurs ogłaszany z opóźnieniem (Boliwia)",
+        "Ocena": "brak potwierdzenia",
+        "Dlaczego": "tylko 84 dni testu",
+    },
+]
 LINES = {"rzeczywista zmiana": INK, "model A": NEUTRAL, "model B": ROLES["model_b"]}
 
 
@@ -69,7 +96,7 @@ def _scatter(frame: pd.DataFrame, x: str, y: str, color: str, span: float) -> al
     return chart
 
 
-def _forecast_lines(frame: pd.DataFrame, a: str, b: str) -> None:
+def _forecast_lines(frame: pd.DataFrame, a: str, b: str, axis: alt.Axis = DAYS) -> None:
     """Prognozy A i B obok tego, co się wydarzyło."""
     names = {"target": "rzeczywista zmiana", a: "model A", b: "model B"}
     wide = frame[["date", *names]].rename(columns={"date": "data", **names})
@@ -79,7 +106,7 @@ def _forecast_lines(frame: pd.DataFrame, a: str, b: str) -> None:
         alt.Chart(long)
         .mark_line(strokeWidth=2)
         .encode(
-            alt.X("data:T", title="data prognozy", axis=DAYS),
+            alt.X("data:T", title="data prognozy", axis=axis),
             alt.Y("zmiana kursu (log, %):Q"),
             alt.Color("seria:N", scale=scale, legend=alt.Legend(orient="top", title=None)),
             tooltip=["data:T", "seria:N", alt.Tooltip("zmiana kursu (log, %):Q", format=".2f")],
@@ -109,44 +136,35 @@ def _first(currencies: list[str]) -> int:
     return currencies.index("ARS") if "ARS" in currencies else 0
 
 
-def start() -> None:
+def verdict() -> None:
     st.title("Czy cena stablecoina pomaga prognozować kursy walut?")
     st.write(
-        "Tylko tam, gdzie zwykły rynek walutowy jest zamknięty lub ograniczony. "
-        "Model A zna historię kursu i rynku, a model B także dane o stablecoinach."
+        "Tylko tam, gdzie zwykły rynek walutowy jest zamknięty lub ograniczony, i głównie w czasie "
+        "napięć. Wykres pokazuje, ile cena stablecoina wnosi ponad **lepszy** z dwóch prostych "
+        "modeli: historię kursu i rynku (A) albo prognozę „kurs się nie zmieni”."
     )
-    verdicts: dict[str, tuple[ExperimentName, str, int, str]] = {
-        "H1: rynek otwarty": ("daily", "all", 1, "zgodna: brak istotnej poprawy"),
-        "H2: zamknięty rachunek kapitałowy": (
-            "barometer",
-            "closed",
-            6,
-            "częściowo zgodna: większość poprawy z Argentyny i Nigerii",
+    table = overview()
+    scale = alt.Scale(domain=list(MARKET.values()), range=[ROLES[key] for key in MARKET])
+    base = alt.Chart(table).encode(
+        alt.Y("Przypadek:N", sort=None, title=None, axis=alt.Axis(labelLimit=260)),
+        alt.Color(
+            "Rynek:N", scale=scale, legend=alt.Legend(orient="top", title=None, labelLimit=0)
         ),
-        "H3: Argentyna między sesjami (MEP)": (
-            "overnight",
-            "all",
-            1,
-            "warunkowo zgodna: działa w czasie napięć",
-        ),
-        "H4: Boliwia, cena P2P": ("official", "all", 1, "niepotwierdzona: 84 dni testu"),
-    }
-    rows = []
-    for name, (experiment, group, horizon, verdict) in verdicts.items():
-        table = _data().measures(experiment)
-        table = table[(table["group"] == group) & (table["horizon"] == horizon)]
-        row = table[(table["model"] == "OLS") & (table["task"] != "ccl")].iloc[0]
-        scores = {"R² model A": number(row["r2_a"]), "R² model B": number(row["r2_b"])}
-        rows.append({"Hipoteza": name, **scores, "Ocena": verdict})
-    st.dataframe(pd.DataFrame(rows), hide_index=True)
-    st.caption(
-        "R² względem błądzenia losowego: 0 oznacza prognozę nie lepszą niż „kurs się nie zmieni”. "
-        "H2 w horyzoncie 6 miesięcy, pozostałe na następny dzień."
+        tooltip=["Przypadek", "R² A", "R² B", GAIN, "p CW (B a oba)", "Obserwacje"],
     )
+    zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=INK, strokeWidth=1).encode(x="x:Q")
+    span = base.mark_rule(strokeWidth=2).encode(
+        alt.X("90% od:Q", title=GAIN, axis=COMMA), alt.X2("90% do:Q")
+    )
+    points = base.mark_circle(size=110, opacity=1).encode(alt.X(f"{GAIN}:Q"))
+    _show((zero + span + points).properties(height=30 * len(table)), table)
+    st.caption("Odcinki to przedziały 90%. Dla Boliwii próba jest za krótka, aby taki obliczyć.")
+    st.subheader("Oceny hipotez")
+    st.dataframe(pd.DataFrame(VERDICTS), hide_index=True)
 
 
 def clock() -> None:
-    st.title("H1: złudzenie godzin")
+    st.title("Pułapka godzin")
     st.write(
         "Dzienna cena USDT i dzienny kurs mają tę samą datę, ale różne godziny. Cena USDT z końca "
         "doby „zna” już zmianę kursu, którą ma prognozować."
@@ -172,76 +190,129 @@ def clock() -> None:
     st.dataframe(thesis_table("2_1_yahoo"), hide_index=True)
 
 
-def capital() -> None:
-    st.title("H2: premia przy zamkniętym rachunku kapitałowym")
-    left, right = st.columns(2)
-    horizon = left.selectbox("Horyzont (miesiące)", list(_frames()), index=1)
-    names = {label: key for key, label in ACCOUNTS.items()}
-    account = names[right.radio("Rachunek kapitałowy", list(names), horizontal=True)]
-    without = st.checkbox("Pomiń Argentynę i Nigerię")
-    test = _frames()[horizon].dropna(subset=["model_a", "model_b"])
-    group = test[test["account"] == account]
-    if without:
-        group = group[~group["currency"].isin(TWO)]
-    _r2(group, "model_a", "model_b")
-
-    currencies = sorted(group["currency"].unique())
-    currency = st.selectbox("Waluta", currencies, index=_first(currencies))
-    one = group[group["currency"] == currency].sort_values("month")
-    one = one.rename(columns={"month": "date"})
-    st.subheader(f"{currency}: prognoza i rzeczywista zmiana kursu oficjalnego")
-    _forecast_lines(one, "model_a", "model_b")
-    st.subheader(f"{currency}: premia krypto")
-    premium = one[["date", "premium"]].set_axis(["data", "premia (%)"], axis=1)
-    line = alt.Chart(premium).mark_line(strokeWidth=2, color=ROLES["stablecoin"])
-    tooltip = ["data:T", alt.Tooltip("premia (%):Q", format=".2f")]
-    _show(line.encode(alt.X("data:T", axis=DAYS), alt.Y("premia (%):Q"), tooltip=tooltip), premium)
-    _calculator(horizon)
-
-
-def _calculator(horizon: int) -> None:
-    st.header("Kalkulator barometru")
-    known, model = last_known(_data()), _barometers()[horizon]
+def currency_card() -> None:
+    st.title("Karta waluty")
+    known, left, right = last_known(_data()), *st.columns(2)
     codes = list(known.index)
-    currency = st.selectbox("Zacznij od waluty", codes, index=_first(codes))
+    currency = left.selectbox("Waluta", codes, index=_first(codes))
+    horizon = right.selectbox("Horyzont (miesiące)", list(_frames()), index=1)
     row = known.loc[currency]
-    left, right = st.columns(2)
-    premium = left.number_input(
-        "Premia (%)", -50.0, 300.0, round(float(row["premium"]), 1), key=f"premium_{currency}"
-    )
-    momentum = right.number_input(
-        "Zmiana kursu z 3 miesięcy (%)",
-        -100.0,
-        300.0,
-        round(float(row["momentum_3"]), 1),
-        key=f"momentum_{currency}",
-    )
-    result = model.forecast(premium, momentum, row["account"])
-    st.metric(f"Prognoza zmiany kursu dolara na {horizon} mies.", f"{number(result.change, 1)}%")
+    premium, momentum = float(row["premium"]), float(row["momentum_3"])
+    with st.expander("Zmień założenia"):
+        one, two = st.columns(2)
+        premium = one.number_input(
+            "Premia (%)", -50.0, 300.0, round(premium, 1), key=f"premium_{currency}"
+        )
+        momentum = two.number_input(
+            "Zmiana kursu z 3 miesięcy (%)",
+            -100.0,
+            300.0,
+            round(momentum, 1),
+            key=f"momentum_{currency}",
+        )
+    result = _barometers()[horizon].forecast(premium, momentum, row["account"])
+
+    test = _frames()[horizon].dropna(subset=["model_a", "model_b"])
+    level = _data().settings.hypotheses.monthly.premium_threshold_pct
+    high = test["premium_median_12"] > level
+    alike = test[(test["account"] == row["account"]) & (high == (premium > level))]
+    recent = alike[alike["month"] >= "2024-01-01"]
+    quality, lately = (r2_oos(g["target"], g["rw"], g["model_b"]) for g in (alike, recent))
+    cells = st.columns(3)
+    cells[0].metric("Premia", f"{number(premium, 1)}%")
+    cells[1].metric(f"Prognoza na {horizon} mies.", f"{number(result.change, 1)}%")
+    cells[2].metric("R² w podobnych sytuacjach", number(quality))
     st.write(
-        f"Przedział z 80% błędów testu: od {number(result.low, 1)}% "
-        f"do {number(result.high, 1)}%. Plus oznacza osłabienie waluty lokalnej."
+        f"Plus oznacza osłabienie waluty lokalnej. 80% błędów testu daje przedział od "
+        f"{number(result.low, 1)}% do {number(result.high, 1)}%. Podobne sytuacje: rachunek "
+        f"kapitałowy {ACCOUNTS[row['account']]}, premia {'powyżej' if premium > level else 'do'} "
+        f"{level:g}% (liczba walut: {alike['currency'].nunique()}). Od 2024 r. R² wynosi tam "
+        f"{number(lately)}."
     )
-    st.caption(
-        f"Wartości początkowe: {row['month']:%m.%Y}. Rachunek {ACCOUNTS[row['account']]}. "
-        f"Model oszacowano na {number(model.observations, 0)} obserwacjach z zamrożonej próby."
-    )
-    if row["account"] == "open":
-        st.warning("Przy otwartym rachunku model nie był lepszy od błądzenia losowego.")
+    if row["account"] == "open" or min(quality, lately) <= 0:
+        st.warning(
+            "Nie opieraj się na tej prognozie: w całym teście albo od 2024 r. model nie był tu "
+            "lepszy niż „kurs się nie zmieni”."
+        )
+    elif premium <= level:
+        st.info("Słaby sygnał: przy niskiej premii model niewiele wnosi.")
+    else:
+        st.info("Sygnał warto sprawdzić. Mówi, że napięcie narasta, a nie kiedy kurs się zmieni.")
     if result.extrapolated:
         st.warning("Takiej premii nie było w danych. Prognoza przedłuża linię poza próbę.")
 
+    history = _data().hypothesis("monthly")
+    history = history[(history["horizon"] == horizon) & (history["currency"] == currency)]
+    shown = history[["month", "premium"]].dropna().set_axis(["data", "premia (%)"], axis=1)
+    st.subheader("Premia krypto")
+    line = alt.Chart(shown).mark_line(strokeWidth=2, color=ROLES["stablecoin"])
+    tooltip = [MONTH, alt.Tooltip("premia (%):Q", format=".1f")]
+    _show(line.encode(alt.X("data:T", axis=YEARS), alt.Y("premia (%):Q"), tooltip=tooltip), shown)
+    own = test[test["currency"] == currency].sort_values("month").rename(columns={"month": "date"})
+    if len(own):
+        st.subheader("Prognozy z testu i to, co się wydarzyło")
+        _r2(own, "model_a", "model_b")
+        _forecast_lines(own, "model_a", "model_b", YEARS)
+    st.caption(f"Ostatnie dane tej waluty: {row['month']:%m.%Y}. MFW podaje je z opóźnieniem.")
+
+
+def warnings() -> None:
+    st.title("Ile warte jest ostrzeżenie?")
+    st.write(
+        "Ostrzeżenie pojawia się, gdy premia przekracza próg po co najmniej sześciu miesiącach "
+        "poniżej niego. Trafne jest wtedy, gdy waluta osłabła potem o ponad 10%."
+    )
+    left, right = st.columns(2)
+    threshold = left.slider("Próg premii (%)", 3, 30, 10)
+    closed = right.checkbox("Tylko zamknięty rachunek kapitałowy")
+    panel = warning_panel(_data())
+    if closed:
+        panel = panel[panel["account"] == "closed"]
+    quiet = panel[panel["before"] <= threshold]
+    alarms = quiet[quiet["premium_pct"] > threshold]
+    cells = st.columns(3)
+    cells[0].metric("Ostrzeżenia od 2018 r.", number(len(alarms), 0))
+    for cell, months in zip(cells[1:], (6, 12), strict=True):
+        hits = alarms[f"hit_{months}"].dropna()
+        cell.metric(f"Trafne w {months} mies.", f"{int(hits.sum())} z {len(hits)}")
+        cell.caption(f"Zwykła częstość: {number(100 * quiet[f'hit_{months}'].mean(), 0)}%")
+    st.info(
+        "To sygnał „zwróć uwagę”, a nie prognoza dewaluacji: większość ostrzeżeń się nie "
+        "sprawdza, a w Argentynie i Nigerii premia była wysoka przez całe lata."
+    )
+    outcome = {1.0: "tak", 0.0: "nie"}
+    shown = pd.DataFrame(
+        {
+            "Miesiąc": alarms["month"].dt.strftime("%Y-%m"),
+            "Waluta": alarms["currency"],
+            "Premia (%)": alarms["premium_pct"].round(1),
+            "Osłabienie w 6 mies.": alarms["hit_6"].map(outcome).fillna("brak danych"),
+            "Osłabienie w 12 mies.": alarms["hit_12"].map(outcome).fillna("brak danych"),
+        }
+    )
+    st.dataframe(shown.sort_values("Miesiąc", ascending=False), hide_index=True)
+
+
+def next_day() -> None:
+    st.title("Prognoza na następny dzień")
+    case = st.radio("Rynek", ["Argentyna", "Boliwia i Kolumbia"], horizontal=True)
+    if case == "Argentyna":
+        argentina()
+    else:
+        official()
+
 
 def argentina() -> None:
-    st.title("H3: Argentyna między sesjami")
-    st.write("Czy nocna zmiana ceny USDT zapowiada kurs dolara na następnej sesji?")
+    st.write(
+        "Giełda jest zamknięta od 17:00, a USDT notuje się całą noc. Jego ruch do 10:00 rano "
+        "zapowiada zmianę kursu między zamknięciami sesji, ale głównie po nocach z dużą zmianą."
+    )
     rate = st.radio("Kurs", ["mep", "ccl"], format_func=str.upper, horizontal=True)
     table = _data().hypothesis("overnight")
     currency = _data().settings.hypotheses.overnight.currency
     table = _with_ols(table[table["rate"] == rate], "overnight", rate, currency)
-    skipped = st.slider("Pomiń sesje, w których model B zyskał najwięcej", 0, 20, 0)
-    gain = table["target"] ** 2 - (table["target"] - table["OLS_B"]) ** 2
-    kept = table.loc[gain.sort_values(ascending=False).index[skipped:]].sort_values("date")
+    moved = st.slider("Najmniejsza nocna zmiana ceny USDT (%)", 0.0, 3.0, 0.0, 0.25)
+    kept = table[table["night"].abs() >= moved].sort_values("date")
     _r2(kept, "OLS_A", "OLS_B")
     x, y = "nocna zmiana ceny USDT (%)", "zmiana kursu na sesji (%)"
     shown = kept[["date", "night", "target"]].set_axis(["data", x, y], axis=1)
@@ -252,7 +323,6 @@ def argentina() -> None:
 
 
 def official() -> None:
-    st.title("H4: Boliwia i Kolumbia")
     st.write(
         "Boliwia to pilotaż na 84 dniach. W Kolumbii działa zwykły rynek, więc można sprawdzić, "
         "czy USDT wnosi coś ponad niego."
@@ -268,40 +338,36 @@ def official() -> None:
 
 
 def method() -> None:
-    st.title("Dane i metoda")
+    st.title("Metoda i dane")
     settings = _data().settings
     st.write(f"Próba kończy się {settings.sample.end:%d.%m.%Y}. Aplikacja nie pobiera danych.")
     st.dataframe(thesis_table("1_1_zrodla"), hide_index=True)
     card = MODEL_CARD.read_text(encoding="utf-8")
     card = re.sub(r"\[(.+?)\]\(\w+\.md\)", r"\1", card)  # odnośniki działają tylko w repozytorium
     st.markdown(re.sub(r"^#", "##", card, flags=re.MULTILINE))
-
-
-def fresh() -> None:
-    st.title("Nowe dane")
+    st.subheader("Test na nowych danych")
     found = replications()
-    if not found:
+    if found:
+        end = st.selectbox("Koniec próby", sorted(found, reverse=True))
+        st.dataframe(found[end], hide_index=True)
+    else:
         st.info("Test końcowy jeszcze się nie odbył. Wynik pojawi się po `fxstable replicate`.")
-        return
-    end = st.selectbox("Koniec próby", sorted(found, reverse=True))
-    st.write("Praca, cała dłuższa próba i same nowe prognozy:")
-    st.dataframe(found[end], hide_index=True)
 
 
 PAGES: dict[str, Callable[[], None]] = {
-    "Start": start,
-    "H1: złudzenie godzin": clock,
-    "H2: barometr premii": capital,
-    "H3: Argentyna": argentina,
-    "H4: Boliwia i Kolumbia": official,
-    "Dane i metoda": method,
-    "Nowe dane": fresh,
+    "Kiedy ufać": verdict,
+    "Karta waluty": currency_card,
+    "Ostrzeżenia": warnings,
+    "Następny dzień": next_day,
+    "Pułapka godzin": clock,
+    "Metoda i dane": method,
 }
 
 
 def main() -> None:
     st.set_page_config(page_title="Stablecoiny a kursy walut", layout="wide")
     page = st.sidebar.radio("Strona", list(PAGES))
+    st.sidebar.caption(f"Dane do {_data().settings.sample.end:%d.%m.%Y}, zamrożone.")
     if has_data(_data()):
         PAGES[page]()
     else:
