@@ -68,6 +68,19 @@ Bez danych i kluczy cały potok można sprawdzić na sztucznym zbiorze o znanych
 uv run pytest --no-cov tests/test_full_pipeline.py
 ```
 
+## Aplikacja i API
+
+Obie części tylko czytają gotowe wyniki, więc działają bez internetu. Potrzebują folderu `data` z `dvc checkout`.
+
+```bash
+uv run --group app streamlit run src/fxstable/app/dashboard.py    # aplikacja: http://localhost:8501
+uv run --group app uvicorn fxstable.app.api:app                   # API: http://localhost:8000/docs
+docker compose up --build                                         # obie naraz w kontenerach
+```
+
+Tag `v*` uruchamia wydanie ([release.yml](.github/workflows/release.yml)): testy, obraz w GitHub Container Registry
+i wpis w Releases. Obraz nie zawiera danych, trzeba podłączyć folder `data`.
+
 ## Dokumentacja
 
 | Dokument | Zawiera |
@@ -76,6 +89,8 @@ uv run pytest --no-cov tests/test_full_pipeline.py
 | [Dane](docs/data.md) | źródła, chwila dostępności, tabele gold, podział czasu i ograniczenia |
 | [Ocena prognoz](docs/evaluation.md) | testy, Optuna, MLflow i własny eksperyment |
 | [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v3`, powtórzenie na nowych danych, DVC i kontrola jakości |
+| [Karta modelu](docs/model_card.md) | barometr premii: dokładność, ograniczenia i kiedy mu nie ufać |
+| [Plan testu końcowego](docs/final_test.md) | co i jak sprawdzą dane po 24 grudnia 2026 r. |
 | [params.yaml](params.yaml) | wszystkie ustawienia badania z uzasadnieniem |
 
 Sposób cytowania podaje [CITATION.cff](CITATION.cff). Do obrony pracy kod nie ma licencji.

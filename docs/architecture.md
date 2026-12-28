@@ -47,6 +47,7 @@ src/fxstable/
   modeling/         dostęp do gold, modele, strojenie, ocena prognoz, eksperymenty, MLflow
   report/           tabele, rysunki i liczby pracy; powtórzenie badania na nowszych danych
   audit/            kontrole na prawdziwych danych
+  app/              API (FastAPI) i aplikacja (Streamlit): tylko odczyt gotowych wyników
   viz/              wspólny motyw wykresów i tabel raportu
 tests/              testy w układzie zgodnym z src
 ```
@@ -58,3 +59,4 @@ tests/              testy w układzie zgodnym z src
 | źródło danych | moduł w `ingestion/sources/`, zbiór w `ingestion/datasets.py`, wpis w rejestrze `SOURCES` (`ingestion/plans.py`), wpis w `params.yaml` |
 | cechę dzienną | funkcja z `@feature_group` w `features/groups.py` i nazwa grupy w `features.groups` |
 | model | funkcja z interfejsem scikit-learn w `modeling/models.py` |
+| stronę aplikacji | funkcja w `app/dashboard.py` i wpis w `PAGES` |

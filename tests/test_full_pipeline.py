@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from fxstable.cli import app
 from fxstable.config import DEFAULT_PARAMS_PATH, PROJECT_ROOT, load_settings
+from fxstable.report.inputs import Inputs
 from synthetic_raw import write_raw
 
 pytestmark = pytest.mark.slow
@@ -112,3 +113,23 @@ def test_information_from_closed_markets_is_found(result: Path) -> None:
     assert scores("barometer", "r2_b", "closed").min() > 0.3
     assert scores("barometer", "r2_b", "open").max() < 0.1
     assert scores("daily", "r2_b_vs_a").max() < 0.05
+
+
+def test_every_page_of_the_app_shows_the_study(
+    result: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    streamlit = pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    settings = load_settings(result / "params.yaml")
+    data = Inputs(settings, *(result / name for name in ("silver", "gold", "evaluation")))
+    monkeypatch.setattr("fxstable.app.data.load_inputs", lambda: data)
+    streamlit.cache_resource.clear()
+    page = AppTest.from_file(
+        str(PROJECT_ROOT / "src/fxstable/app/dashboard.py"), default_timeout=60
+    )
+    page.run()
+    for name in page.sidebar.radio[0].options:
+        page.sidebar.radio[0].set_value(name).run()
+        assert not page.exception and not page.error, name
+    streamlit.cache_resource.clear()

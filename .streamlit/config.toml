@@ -1,0 +1,9 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light" # kolory wykresów sprawdzono na białym tle
+primaryColor = "#257de0"
