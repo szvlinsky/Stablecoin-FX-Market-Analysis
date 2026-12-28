@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from fxstable.config import Settings, load_settings
+from fxstable.features.settings import OvernightTest
 
 
 def test_loads_valid_settings(make_settings: Callable[..., Settings]) -> None:
@@ -51,8 +52,9 @@ def test_hourly_fx_requires_a_ticker(make_settings: Callable[..., Settings]) -> 
 
 
 def test_overnight_test_requires_the_official_rate(make_settings: Callable[..., Settings]) -> None:
+    overnight = make_settings().hypotheses.overnight.model_dump() | {"rates": {"mep": "x"}}
     with pytest.raises(ValidationError, match="official"):
-        make_settings(hypotheses={"overnight": {"calendar": "ccl"}})  # `ccl` nie ma w `rates`
+        OvernightTest.model_validate(overnight)
 
 
 def test_rejects_unparseable_history_start(make_settings: Callable[..., Settings]) -> None:

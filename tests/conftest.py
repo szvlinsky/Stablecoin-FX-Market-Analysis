@@ -100,7 +100,7 @@ BASE: dict[str, Any] = {
             "start": "2024-01-03",
             "close_hour_utc": 20,
             "origin_hour_utc": 13,
-            "calendar": "mep",
+            "holidays": ["2024-01-15"],
             "rates": {
                 "mep": "argentina_mep",
                 "blue": "bluelytics_blue",

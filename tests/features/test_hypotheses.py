@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -124,18 +125,29 @@ def test_devaluation_is_counted_only_after_the_next_month(monthly: MonthlyTest) 
 def test_sessions_are_weekdays_with_a_new_quote() -> None:
     days = pd.date_range("2024-01-04", "2024-01-09")  # czwartek-wtorek
     quotes = pd.Series([1.0, 1.1, 1.2, 1.2, 1.2, 1.3], index=days)
-    # poniedziałek powtarza kurs (święto), a sobotnia zmiana to nie sesja
-    assert session_days(quotes).strftime("%m-%d").tolist() == ["01-05", "01-09"]
+    # poniedziałek powtarza kurs, a sobotnia zmiana to nie sesja
+    assert session_days(quotes, []).strftime("%m-%d").tolist() == ["01-05", "01-09"]
+    assert session_days(quotes, [date(2024, 1, 9)]).strftime("%m-%d").tolist() == ["01-05"]
+
+
+def test_change_over_a_gap_in_the_source_is_not_one_night() -> None:
+    days = pd.bdate_range("2024-01-08", "2024-01-12")  # poniedziałek-piątek
+    quotes = pd.Series([1000.0, 1010.0, 1010.0, 1030.0, 1040.0], index=days)  # środa powtórzona
+    gap = overnight_panel(quotes, usdt(), []).dropna(subset=["target"])
+    assert gap["date"].tolist() == [pd.Timestamp("2024-01-12")]
+    closed = overnight_panel(quotes, usdt(), [date(2024, 1, 10)]).dropna(subset=["target"])
+    assert closed["date"].tolist() == [pd.Timestamp("2024-01-11"), pd.Timestamp("2024-01-12")]
+    assert closed["nights"].tolist() == [2, 1]
 
 
 def test_overnight_features_are_known_before_the_market_opens() -> None:
     prices = usdt()
     days = pd.bdate_range("2024-01-03", "2024-02-20")
     quotes = pd.Series(np.linspace(900, 1100, len(days)), index=days)
-    first = overnight_panel(quotes, prices, days)
+    first = overnight_panel(quotes, prices, [])
     later = prices.copy()
     later[later.index > "2024-02-05 13:00"] *= 2  # 13:00 UTC = 10:00 w Buenos Aires
-    second = overnight_panel(quotes, later, days)
+    second = overnight_panel(quotes, later, [])
     known = first["date"] <= "2024-02-05"
     columns = ["night", "gap", "lag", "nights"]
     pd.testing.assert_frame_equal(first.loc[known, columns], second.loc[known, columns])
@@ -144,8 +156,9 @@ def test_overnight_features_are_known_before_the_market_opens() -> None:
 
 def test_overnight_move_spans_the_time_when_the_market_is_closed() -> None:
     prices = usdt()
-    days = pd.bdate_range("2024-01-04", "2024-01-09")
-    panel = overnight_panel(pd.Series(1000.0, index=days), prices, days).set_index("date")
+    days = pd.bdate_range("2024-01-03", "2024-01-09")
+    quotes = pd.Series(np.arange(1000.0, 1000 + len(days)), index=days)
+    panel = overnight_panel(quotes, prices, []).set_index("date")
     friday, monday = pd.Timestamp("2024-01-05"), pd.Timestamp("2024-01-08")
     close, morning = friday.tz_localize("UTC") + 20 * HOUR, monday.tz_localize("UTC") + 13 * HOUR
     expected = 100 * np.log(prices[morning] / prices[close])

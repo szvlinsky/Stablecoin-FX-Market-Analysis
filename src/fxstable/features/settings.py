@@ -96,13 +96,13 @@ class OvernightTest(Strict):
     start: date  # pierwsza sesja (początek danych godzinowych)
     close_hour_utc: int = Field(ge=0, le=23)  # chwila notowania kursów lokalnych
     origin_hour_utc: int = Field(ge=0, le=23)  # chwila wydania prognozy, przed otwarciem rynku
-    calendar: str  # kurs, którego nowe notowania wyznaczają dni sesyjne
+    holidays: list[date]  # dni robocze bez sesji
     rates: dict[str, str]  # nazwa -> seria reference_daily; wymagany kurs `official`
 
     @model_validator(mode="after")
     def _known_rates(self) -> Self:
-        if not {"official", self.calendar} <= set(self.rates):
-            raise ValueError("overnight.rates: wymagane `official` i kurs z `calendar`")
+        if "official" not in self.rates:
+            raise ValueError("overnight.rates: wymagany kurs `official`")
         return self
 
 

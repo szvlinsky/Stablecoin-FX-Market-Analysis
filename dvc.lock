@@ -484,8 +484,8 @@ stages:
       size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
-      size: 59903
+      md5: e2092fa39074c0132b2bba0f2fa0954c.dir
+      size: 60579
       nfiles: 17
     params:
       params.yaml:
@@ -614,8 +614,8 @@ stages:
       size: 3301
     - path: src/fxstable/features
       hash: md5
-      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
-      size: 59903
+      md5: e2092fa39074c0132b2bba0f2fa0954c.dir
+      size: 60579
       nfiles: 17
     params:
       params.yaml:
@@ -646,7 +646,77 @@ stages:
             start: '2023-05-02'
             close_hour_utc: 20
             origin_hour_utc: 13
-            calendar: mep
+            holidays:
+            - '2023-05-25'
+            - '2023-05-26'
+            - '2023-06-19'
+            - '2023-06-20'
+            - '2023-08-21'
+            - '2023-10-13'
+            - '2023-10-16'
+            - '2023-11-20'
+            - '2023-12-08'
+            - '2023-12-25'
+            - '2024-01-01'
+            - '2024-02-12'
+            - '2024-02-13'
+            - '2024-03-28'
+            - '2024-03-29'
+            - '2024-04-01'
+            - '2024-04-02'
+            - '2024-05-01'
+            - '2024-06-17'
+            - '2024-06-20'
+            - '2024-06-21'
+            - '2024-07-09'
+            - '2024-10-11'
+            - '2024-11-18'
+            - '2024-12-25'
+            - '2025-01-01'
+            - '2025-03-03'
+            - '2025-03-04'
+            - '2025-03-24'
+            - '2025-04-02'
+            - '2025-04-17'
+            - '2025-04-18'
+            - '2025-05-01'
+            - '2025-05-02'
+            - '2025-06-16'
+            - '2025-06-20'
+            - '2025-07-09'
+            - '2025-08-15'
+            - '2025-10-10'
+            - '2025-11-21'
+            - '2025-11-24'
+            - '2025-12-08'
+            - '2025-12-25'
+            - '2026-01-01'
+            - '2026-02-16'
+            - '2026-02-17'
+            - '2026-03-23'
+            - '2026-03-24'
+            - '2026-04-02'
+            - '2026-04-03'
+            - '2026-05-01'
+            - '2026-05-25'
+            - '2026-06-15'
+            - '2026-07-09'
+            - '2026-07-10'
+            - '2026-08-17'
+            - '2026-10-12'
+            - '2026-11-09'
+            - '2026-11-23'
+            - '2026-12-07'
+            - '2026-12-08'
+            - '2026-12-25'
+            - '2027-01-01'
+            - '2027-02-08'
+            - '2027-02-09'
+            - '2027-03-24'
+            - '2027-03-25'
+            - '2027-03-26'
+            - '2027-04-02'
+            - '2027-05-25'
             rates:
               mep: argentina_mep
               ccl: argentina_ccl
@@ -673,11 +743,11 @@ stages:
       size: 10991
     - path: data/features/hypotheses/overnight.parquet
       hash: md5
-      md5: b7f59ad8cb0fc153a061811de3c8e50f
-      size: 238341
+      md5: ce13ac45ace05a83263b2eecc6b40bd4
+      size: 234863
     - path: reports/features/hypotheses.json
       hash: md5
-      md5: 0c9ed6c507c939ccec022c0d79341199
+      md5: 3101805e1c709164bfacf93c9f9c878f
       size: 1251
   evaluate:
     cmd: uv run fxstable evaluate
@@ -700,8 +770,8 @@ stages:
       size: 10991
     - path: data/features/hypotheses/overnight.parquet
       hash: md5
-      md5: b7f59ad8cb0fc153a061811de3c8e50f
-      size: 238341
+      md5: ce13ac45ace05a83263b2eecc6b40bd4
+      size: 234863
     - path: src/fxstable/features/hypotheses/specs.py
       hash: md5
       md5: 2e80700d56700127de2f32b0be3c8d8d
@@ -817,32 +887,32 @@ stages:
     outs:
     - path: data/evaluation/forecasts.parquet
       hash: md5
-      md5: 905a796ce1ae7fa4938258b82547f10f
-      size: 1353526
+      md5: 71bae7be31f5ef316fec207e6620d920
+      size: 1351696
     - path: data/evaluation/metrics.csv
       hash: md5
-      md5: 011772201b89a243a7fd418f5eda4ec3
-      size: 9079
+      md5: 35a80e13f5178eb91bbde732a26db6d8
+      size: 9080
     - path: data/evaluation/parameters.csv
       hash: md5
-      md5: e03ec6506e44659f5187137aab0c1b14
-      size: 14706
+      md5: 872c8e0496ed16ff4756d7aa8155651f
+      size: 14710
     - path: reports/evaluation/metrics.json
       hash: md5
-      md5: 98f502f8dc593b9b5396c7e01923a35c
-      size: 15790
+      md5: 30b85fd11115e74d9bf73269d6049393
+      size: 15784
   report:
     cmd: uv run fxstable report
     deps:
     - path: data/evaluation
       hash: md5
-      md5: 441d037cdb811c82079dcfef8e2c4480.dir
-      size: 1377311
+      md5: 39f6f38e5f86be6f1f76e32fb0faf1ab.dir
+      size: 1375486
       nfiles: 3
     - path: data/features
       hash: md5
-      md5: ee1d75ca1277b060d548efc840655cbd.dir
-      size: 8916439
+      md5: 5dd68c5ebd39634721bb3789fb27b3f2.dir
+      size: 8912961
       nfiles: 6
     - path: data/processed
       hash: md5
@@ -851,8 +921,8 @@ stages:
       nfiles: 14
     - path: src/fxstable/features
       hash: md5
-      md5: 5520b47f8d704d0d2f200f5eca1a28e8.dir
-      size: 59903
+      md5: e2092fa39074c0132b2bba0f2fa0954c.dir
+      size: 60579
       nfiles: 17
     - path: src/fxstable/modeling
       hash: md5
@@ -861,9 +931,9 @@ stages:
       nfiles: 10
     - path: src/fxstable/report
       hash: md5
-      md5: 5d92136ed9bf9dc9c7c5b9cdb11bca8a.dir
-      size: 138488
-      nfiles: 15
+      md5: 9d69669c77362e1d4b4d719d14f832b0.dir
+      size: 147535
+      nfiles: 16
     - path: src/fxstable/viz
       hash: md5
       md5: a07fdf39daf0dfec7d546f019febcfcb.dir
@@ -978,7 +1048,77 @@ stages:
             start: '2023-05-02'
             close_hour_utc: 20
             origin_hour_utc: 13
-            calendar: mep
+            holidays:
+            - '2023-05-25'
+            - '2023-05-26'
+            - '2023-06-19'
+            - '2023-06-20'
+            - '2023-08-21'
+            - '2023-10-13'
+            - '2023-10-16'
+            - '2023-11-20'
+            - '2023-12-08'
+            - '2023-12-25'
+            - '2024-01-01'
+            - '2024-02-12'
+            - '2024-02-13'
+            - '2024-03-28'
+            - '2024-03-29'
+            - '2024-04-01'
+            - '2024-04-02'
+            - '2024-05-01'
+            - '2024-06-17'
+            - '2024-06-20'
+            - '2024-06-21'
+            - '2024-07-09'
+            - '2024-10-11'
+            - '2024-11-18'
+            - '2024-12-25'
+            - '2025-01-01'
+            - '2025-03-03'
+            - '2025-03-04'
+            - '2025-03-24'
+            - '2025-04-02'
+            - '2025-04-17'
+            - '2025-04-18'
+            - '2025-05-01'
+            - '2025-05-02'
+            - '2025-06-16'
+            - '2025-06-20'
+            - '2025-07-09'
+            - '2025-08-15'
+            - '2025-10-10'
+            - '2025-11-21'
+            - '2025-11-24'
+            - '2025-12-08'
+            - '2025-12-25'
+            - '2026-01-01'
+            - '2026-02-16'
+            - '2026-02-17'
+            - '2026-03-23'
+            - '2026-03-24'
+            - '2026-04-02'
+            - '2026-04-03'
+            - '2026-05-01'
+            - '2026-05-25'
+            - '2026-06-15'
+            - '2026-07-09'
+            - '2026-07-10'
+            - '2026-08-17'
+            - '2026-10-12'
+            - '2026-11-09'
+            - '2026-11-23'
+            - '2026-12-07'
+            - '2026-12-08'
+            - '2026-12-25'
+            - '2027-01-01'
+            - '2027-02-08'
+            - '2027-02-09'
+            - '2027-03-24'
+            - '2027-03-25'
+            - '2027-03-26'
+            - '2027-04-02'
+            - '2027-05-25'
             rates:
               mep: argentina_mep
               ccl: argentina_ccl
@@ -997,15 +1137,15 @@ stages:
     outs:
     - path: reports/thesis/figures
       hash: md5
-      md5: 373f58412ee9c49adea214685a2cb5af.dir
-      size: 3771236
+      md5: 0497237462aebbc50a19dd9a3a01c0aa.dir
+      size: 3775508
       nfiles: 39
     - path: reports/thesis/numbers.json
       hash: md5
-      md5: 52d15ca618ce13f5e4c70c39f5f3f9a1
-      size: 17484
+      md5: 38e405b57059e5e661dc4ea73ebd9bf7
+      size: 21054
     - path: reports/thesis/tables
       hash: md5
-      md5: 0a9dbdd9ad220e71f1f507c101e8b7ca.dir
-      size: 22081
-      nfiles: 46
+      md5: d8ef69e34d55944bf4ebf9b0bd6ee096.dir
+      size: 23921
+      nfiles: 47
