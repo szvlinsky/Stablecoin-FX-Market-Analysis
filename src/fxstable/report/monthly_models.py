@@ -50,6 +50,8 @@ def _results(frames: dict[int, pd.DataFrame]) -> pd.DataFrame:
             y, rw, dates = group["target"], group["rw"], group["origin"]
             for model in MODELS:
                 first, second = group[f"{model}_A"], group[f"{model}_B"]
+                p_dm = diebold_mariano(y, rw, second, dates, horizon=h)[1]
+                p_cw = clark_west(y, rw, second, dates, horizon=h)[1]
                 rows.append(
                     {
                         "Rachunek": label,
@@ -57,9 +59,9 @@ def _results(frames: dict[int, pd.DataFrame]) -> pd.DataFrame:
                         "Model": model,
                         "R² A": r2_oos(y, rw, first),
                         "R² B": r2_oos(y, rw, second),
-                        "p DM (B a A)": diebold_mariano(y, first, second, dates, h)[1],
-                        "p DM (B a błądzenie losowe)": diebold_mariano(y, rw, second, dates, h)[1],
-                        "p CW (B a błądzenie losowe)": clark_west(y, rw, second, dates, h - 1)[1],
+                        "p DM (B a A)": diebold_mariano(y, first, second, dates, horizon=h)[1],
+                        "p DM (B a błądzenie losowe)": p_dm,
+                        "p CW (B a błądzenie losowe)": p_cw,
                         "n": len(group),
                     }
                 )

@@ -35,7 +35,6 @@ SERIES = (
     "#6a4ce2",
     "#ec4647",
 )
-DIVERGING = ("#dc3c3d", "#efefef", "#257de0")
 
 ROLES = {
     "closed": SERIES[0],  # zamknięty rachunek kapitałowy, wysoka premia: rynek segmentowany

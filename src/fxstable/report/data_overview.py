@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.hypotheses.inputs import p2p_prices, usdt_prices
 from fxstable.features.timing import audit_fixings
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
@@ -200,8 +200,7 @@ def build(data: Inputs, out: Output) -> None:
     imf, offers, fixings = (
         silver[name] for name in ("monthly_rates", "p2p_prices", "official_fixings")
     )
-    boliviano = (offers["platform"] == "binance_p2p") & (offers["fiat"] == "BOB")
-    bolivia = offers[boliviano].set_index("available_at_utc")["mid"]
+    bolivia = p2p_prices(silver, "binance_p2p", "BOB")
     daily = premiums(data)
 
     out.table("1_1_zrodla", _sources(data, daily, bolivia))

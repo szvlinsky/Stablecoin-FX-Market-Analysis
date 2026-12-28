@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
-from sklearn.linear_model import LinearRegression  # type: ignore[import-untyped]
 
 from fxstable.features.hypotheses.inputs import usdt_prices
-from fxstable.features.ops import excess, known_at
+from fxstable.features.ops import excess, known_at, pct_log
 from fxstable.modeling.evaluation import r2_oos, recursive_forecast
 from fxstable.modeling.metrics import clark_west, holm
+from fxstable.modeling.models import linear
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output
 from fxstable.viz import charts, theme
@@ -39,7 +38,7 @@ TIMELINE = [
 
 def _forecast(frame: pd.DataFrame, column: str) -> pd.Series:
     return recursive_forecast(
-        frame, "target", [column], LinearRegression, start=START, min_train=150, refit_every=21
+        frame, "target", [column], linear, start=START, min_train=150, refit_every=21
     ).dropna()
 
 
@@ -58,7 +57,7 @@ def comparison(frame: pd.DataFrame) -> dict[str, float]:
         MEASURED: mixed.corr(move) ** 2,
         OUT_DATE: r2_oos(used.loc[by_date.index, "target"], 0 * by_date, by_date),
         OUT_TOGETHER: r2_oos(test["target"], 0 * together, together),
-        P_VALUE: clark_west(test["target"], 0 * together, together, test["origin"], 0)[1],
+        P_VALUE: clark_west(test["target"], 0 * together, together, test["origin"], horizon=1)[1],
         CLOCK_SHARE: 100 * (1 - aligned.var() / mixed.var()),
     }
 
@@ -74,7 +73,7 @@ def hour_curves(data: Inputs, clock: pd.DataFrame) -> pd.DataFrame:
         column = {}
         for hours in range(-12, 25):
             usdt = known_at(prices, quoted + hours * HOUR, 3 * HOUR).to_numpy()
-            premium = pd.Series(100 * np.log(usdt / part["rate"].to_numpy()), index=part.index)
+            premium = pct_log(pd.Series(usdt / part["rate"].to_numpy(), index=part.index))
             column[hours] = excess(premium, 21)[usable].corr(part.loc[usable, "target"])
         curves[currency] = column
     return pd.DataFrame(curves)

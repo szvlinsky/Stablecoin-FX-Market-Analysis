@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from fxstable.config import Settings
-from fxstable.features.hypotheses.specs import TABLES
+from fxstable.features.hypotheses.specs import BAROMETER, TABLES
 from fxstable.features.registry import FeatureError
 from fxstable.modeling.data import FeatureSet, Kind, load_featureset
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast, score
@@ -135,8 +135,7 @@ def _monthly_tasks(
 
 def _barometer(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> list[Task]:
     """H2, wynik główny: zmiana kursu z ostatnich 3 miesięcy (A) i premia krypto (B)."""
-    columns = {"A": ["momentum_3"], "B": ["momentum_3", "premium"]}
-    return _monthly_tasks(features_dir, cfg, columns, columns["B"])
+    return _monthly_tasks(features_dir, cfg, BAROMETER, BAROMETER["B"])
 
 
 def _monthly(settings: Settings, features_dir: Path, cfg: ExperimentConfig) -> list[Task]:
@@ -254,19 +253,19 @@ def _forecast(
 def _measures(group: pd.DataFrame, model: str, horizon: int, nested: str) -> dict[str, float]:
     """R² względem błądzenia losowego i testy B względem A oraz względem błądzenia losowego."""
     used = group.assign(rw=0.0, first=group[f"{model}_A"], second=group[f"{model}_B"])
-    y, origin = used["target"], used["origin"]
+    y, origin, first, second = (used[c] for c in ("target", "origin", "first", "second"))
     full = score(used, "target", "rw", "second", horizon=horizon, cluster="cluster")
-    narrow = used["first"] if nested == "model_a" else used["rw"]
+    narrow = first if nested == "model_a" else used["rw"]
     return {
         "n": len(used),
-        "r2_a": r2_oos(y, used["rw"], used["first"]),
+        "r2_a": r2_oos(y, used["rw"], first),
         "r2_b": full["r2_oos"],
         "r2_b_low": full["ci_low"],
         "r2_b_high": full["ci_high"],
-        "r2_b_vs_a": r2_oos(y, used["first"], used["second"]),
+        "r2_b_vs_a": r2_oos(y, first, second),
         "p_dm_b_vs_rw": full["p"],
-        "p_dm_b_vs_a": diebold_mariano(y, used["first"], used["second"], origin, horizon)[1],
-        "p_cw": clark_west(y, narrow, used["second"], origin, horizon - 1)[1],
+        "p_dm_b_vs_a": diebold_mariano(y, first, second, origin, horizon=horizon)[1],
+        "p_cw": clark_west(y, narrow, second, origin, horizon=horizon)[1],
     }
 
 

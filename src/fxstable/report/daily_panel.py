@@ -81,7 +81,7 @@ def _pair(panel: pd.DataFrame, pair: dict[str, pd.Series], begin: int, h: int) -
     y, dates, first, second = (
         column[done] for column in (panel["target"], panel["origin"], pair["A"], pair["B"])
     )
-    p_value = clark_west(y, first, second, dates, h - 1)[1]
+    p_value = clark_west(y, first, second, dates, horizon=h)[1]
     return [r2_oos(y, 0 * y, first), r2_oos(y, 0 * y, second), p_value]
 
 
@@ -123,9 +123,9 @@ def _returns(panel: DailyPanel) -> tuple[pd.DataFrame, pd.DataFrame]:
                     "R² A": r2_oos(y, rw, first),
                     "R² B": r2_oos(y, rw, second),
                     "RMSE B / RMSE błądzenia": rmse_vs_rw(y, second),
-                    "p DM (B a błądzenie)": diebold_mariano(y, rw, second, dates, h)[1],
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, h)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, h - 1)[1],
+                    "p DM (B a błądzenie)": diebold_mariano(y, rw, second, dates, horizon=h)[1],
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, horizon=h)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, horizon=h)[1],
                 }
             )
     table = pd.DataFrame(rows)
@@ -142,7 +142,7 @@ def _directions(panel: DailyPanel) -> pd.DataFrame:
         for model in MODELS:
             signals = {version: test[f"{model}_{version}"] for version in "AB"}
             statistic, p_value = diebold_mariano(
-                test["target"], signals["A"], signals["B"], test["origin"], h
+                test["target"], signals["A"], signals["B"], test["origin"], horizon=h
             )
             row: dict[str, Any] = {"Horyzont (dni)": h, "Model": model}
             for version, signal in signals.items():
@@ -168,7 +168,7 @@ def _lira(panel: DailyPanel) -> pd.DataFrame:
                 y, first, second = group["target"], group[f"{model}_A"], group[f"{model}_B"]
                 row[f"{label}: R² A"] = r2_oos(y, group["rw"], first)
                 row[f"{label}: R² B"] = r2_oos(y, group["rw"], second)
-                p_value = diebold_mariano(y, first, second, group["origin"], h)[1]
+                p_value = diebold_mariano(y, first, second, group["origin"], horizon=h)[1]
                 row[f"{label}: p DM (B a A)"] = p_value
             rows.append(row)
     return pd.DataFrame(rows)

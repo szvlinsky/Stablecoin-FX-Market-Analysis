@@ -34,6 +34,20 @@ def read_silver(processed_dir: Path) -> dict[str, pd.DataFrame]:
     return {name: pd.read_parquet(path) for name, path in files.items()}
 
 
+def official_rate(silver: Tables, source: str, currency: str) -> pd.Series:
+    """Kurs oficjalny z jednego źródła według daty, na którą go ogłoszono."""
+    fixings = silver["official_fixings"]
+    chosen = fixings[(fixings["source"] == source) & (fixings["currency"] == currency)]
+    return chosen.set_index("date")["rate"].sort_index()
+
+
+def p2p_prices(silver: Tables, platform: str, currency: str) -> pd.Series:
+    """Środek ofert P2P (indeks = chwila, od której cena jest znana)."""
+    offers = silver["p2p_prices"]
+    chosen = offers[(offers["platform"] == platform) & (offers["fiat"] == currency)]
+    return chosen.set_index("available_at_utc")["mid"].sort_index(kind="stable")
+
+
 def usdt_prices(
     silver: Tables, currency: str, table: str, venue: str | None = None, base: str = "USDT"
 ) -> pd.Series:

@@ -33,7 +33,6 @@ def test_changed_values_are_written_as_new_versions() -> None:
     to_write, stats = diff_records(existing, [row(1, 1.5)], KEY, VALUES)
     assert [r["value"] for r in to_write] == [1.5]
     assert stats == AppendStats(0, 1, 0)
-    assert stats.n_written == 1
 
 
 def test_nan_equals_nan() -> None:

@@ -14,10 +14,6 @@ class AppendStats:
     n_changed: int
     n_unchanged: int
 
-    @property
-    def n_written(self) -> int:
-        return self.n_new + self.n_changed
-
 
 def _same(a: object, b: object) -> bool:
     if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):

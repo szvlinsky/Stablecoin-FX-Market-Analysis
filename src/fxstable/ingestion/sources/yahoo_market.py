@@ -1,33 +1,16 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fxstable.ingestion.datasets import YAHOO_MARKET
 from fxstable.ingestion.errors import classify_error, short_message
-from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult, day_start, known_output
-from fxstable.ingestion.sources.yahoo_fx import Bar, Downloader
+from fxstable.ingestion.sources.base import FetchOutput, Job, PlanResult, known_output
+from fxstable.ingestion.sources.yahoo_fx import Downloader, bar_rows
 from fxstable.ingestion.sources.yahoo_fx import yfinance_download as yfinance_download
 
 if TYPE_CHECKING:
     from fxstable.config import Settings
-
-
-def _bars_to_rows(series_name: str, ticker: str, bars: list[Bar]) -> list[dict[str, Any]]:
-    return [
-        {
-            "series": series_name,
-            "ticker": ticker,
-            "date": day,
-            "open": o,
-            "high": h,
-            "low": lo,
-            "close": c,
-            "available_at_utc": day_start(day) + timedelta(days=1),
-        }
-        for day, o, h, lo, c in bars
-        if day.weekday() < 5
-    ]
 
 
 def _job(
@@ -39,11 +22,8 @@ def _job(
 ) -> Job:
     def fetch(since: datetime | None) -> FetchOutput:
         start = since.date() if since else history_start
-        rows = _bars_to_rows(
-            series_name,
-            ticker,
-            download(ticker, start, now.date() + timedelta(days=1)),
-        )
+        bars = download(ticker, start, now.date() + timedelta(days=1))
+        rows = bar_rows(bars, series=series_name, ticker=ticker)
         return known_output(rows, now)
 
     return Job(

@@ -59,8 +59,8 @@ def test_diebold_mariano_sign_and_symmetry() -> None:
     panel = make_panel()
     zero = pd.Series(0.0, index=panel.index)
     good = 0.8 * panel["x"]
-    forward, p_value = diebold_mariano(panel["y"], zero, good, panel["origin"], 3)
-    backward, _ = diebold_mariano(panel["y"], good, zero, panel["origin"], 3)
+    forward, p_value = diebold_mariano(panel["y"], zero, good, panel["origin"], horizon=3)
+    backward, _ = diebold_mariano(panel["y"], good, zero, panel["origin"], horizon=3)
     assert forward > 3 and p_value < 0.01
     assert backward == pytest.approx(-forward)
 

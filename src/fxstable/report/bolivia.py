@@ -7,9 +7,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from fxstable.features.hypotheses.inputs import usdt_prices
+from fxstable.features.hypotheses.inputs import official_rate, p2p_prices, usdt_prices
 from fxstable.features.hypotheses.official import official_panel, official_table
-from fxstable.features.ops import known_at
+from fxstable.features.ops import known_at, pct_log
 from fxstable.modeling.evaluation import diebold_mariano, r2_oos, recursive_forecast
 from fxstable.modeling.metrics import clark_west
 from fxstable.modeling.models import linear
@@ -51,10 +51,10 @@ def _results(samples: dict[str, pd.DataFrame]) -> pd.DataFrame:
                 "Prognoza wydana": label,
                 "R² AR(1) a błądzenie losowe": r2_oos(y, rw, simple),
                 "R² z P2P a błądzenie losowe": r2_oos(y, rw, full),
-                "p DM (P2P a błądzenie losowe)": diebold_mariano(y, rw, full, dates, 1)[1],
+                "p DM (P2P a błądzenie losowe)": diebold_mariano(y, rw, full, dates, horizon=1)[1],
                 "R² z P2P a AR(1)": r2_oos(y, simple, full),
-                "p DM (P2P a AR(1))": diebold_mariano(y, simple, full, dates, 1)[1],
-                "p CW (P2P a AR(1))": clark_west(y, simple, full, dates, 0)[1],
+                "p DM (P2P a AR(1))": diebold_mariano(y, simple, full, dates, horizon=1)[1],
+                "p CW (P2P a AR(1))": clark_west(y, simple, full, dates, horizon=1)[1],
                 "Dni": len(used),
             }
         )
@@ -62,10 +62,8 @@ def _results(samples: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def _official_rate(data: Inputs, out: Output) -> None:
-    offers, fixings = data.silver["p2p_prices"], data.silver["official_fixings"]
-    chosen = (offers["platform"] == "binance_p2p") & (offers["fiat"] == "BOB")
-    p2p = offers[chosen].set_index("available_at_utc")["mid"].sort_index()
-    official = fixings[fixings["source"] == "bolivia"].set_index("date")["rate"].sort_index()
+    p2p = p2p_prices(data.silver, "binance_p2p", "BOB")
+    official = official_rate(data.silver, "bolivia", "BOB")
     daily = p2p.tz_localize(None).resample("D").median()
     published = official.reindex(daily.index).ffill()
     out.figure(
@@ -129,8 +127,7 @@ def colombian_forecasts(
 
     Ten sam schemat co dla Boliwii. `market=True` dodaje zwykły kurs USD/COP znany w tej chwili.
     """
-    fixings, spot = data.silver["official_fixings"], data.processed("fx_hourly")
-    rate = fixings[fixings["source"] == "trm"].set_index("date")["rate"]
+    rate, spot = official_rate(data.silver, "trm", "COP"), data.processed("fx_hourly")
     candles = usdt_prices(data.silver, "COP", "crypto_hourly")
     usdt = candles.rolling(f"{window}h").median()
     frame = official_panel(rate, usdt, hour_utc=hour_utc, lead_days=0)
@@ -151,8 +148,8 @@ def _gain(used: pd.DataFrame, base: str, model: str) -> dict[str, Any]:
     y, dates = used["target"], used["origin"]
     return {
         "R²": r2_oos(y, used[base], used[model]),
-        "p (DM)": diebold_mariano(y, used[base], used[model], dates, 1)[1],
-        "p (CW)": clark_west(y, used[base], used[model], dates, 0)[1],
+        "p (DM)": diebold_mariano(y, used[base], used[model], dates, horizon=1)[1],
+        "p (CW)": clark_west(y, used[base], used[model], dates, horizon=1)[1],
         "Od": used["date"].min().strftime("%d.%m.%Y"),
         "Dni": len(used),
     }
@@ -266,13 +263,13 @@ def _p2p_against_exchange(data: Inputs, out: Output) -> None:
     """Dzienny kurs P2P (Yadio) a cena giełdowa USDT/ARS pobrana o różnych godzinach."""
     offers = data.silver["p2p_prices"]
     yadio = offers[offers["platform"] == "yadio"].set_index("time_utc")["mid"].sort_index()
-    days, price = pd.DatetimeIndex(yadio.index).normalize(), yadio.to_numpy()
+    days, price = pd.DatetimeIndex(yadio.index).normalize(), pct_log(yadio).to_numpy()
     candles = usdt_prices(data.silver, "ARS", "crypto_hourly", "binance")
     rows: list[tuple[Any, ...]] = []
     for hour in (0, 6, 12, 18):
-        exchange = known_at(candles, days + pd.Timedelta(hours=hour)).to_numpy()
-        gap = 100 * np.log(price / exchange)
-        moves = pd.DataFrame({"p2p": np.diff(np.log(price)), "ex": np.diff(np.log(exchange))})
+        exchange = pct_log(known_at(candles, days + pd.Timedelta(hours=hour))).to_numpy()
+        gap = price - exchange
+        moves = pd.DataFrame({"p2p": np.diff(price), "ex": np.diff(exchange)})
         correlation = moves.dropna().corr().loc["p2p", "ex"]
         rows.append((f"{hour}:00", np.median(gap), np.mean(np.abs(gap)), correlation, len(price)))
     names = ["Godzina ceny giełdowej (UTC)", "Mediana różnicy (%)"]

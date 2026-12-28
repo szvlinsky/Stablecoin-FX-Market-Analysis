@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from fxstable.features.hypotheses.monthly import month_code
+from fxstable.features.hypotheses.specs import BAROMETER
 from fxstable.modeling.evaluation import (
     auroc,
     clustered_ols,
@@ -63,9 +64,9 @@ def _main(tests: Mapping[int, pd.DataFrame]) -> pd.DataFrame:
                     "horizon": h,
                     "currencies": group["currency"].nunique(),
                     "r2_a": r2_oos(y, rw, first),
-                    "p_b_a": diebold_mariano(y, first, second, dates, h)[1],
-                    "p_cw": clark_west(y, rw, second, dates, h - 1)[1],
-                    "p_cw_a": clark_west(y, first, second, dates, h - 1)[1],
+                    "p_b_a": diebold_mariano(y, first, second, dates, horizon=h)[1],
+                    "p_cw": clark_west(y, rw, second, dates, horizon=h)[1],
+                    "p_cw_a": clark_west(y, first, second, dates, horizon=h)[1],
                     **score(group, "target", "rw", "model_b", horizon=h),
                 }
             )
@@ -212,7 +213,7 @@ def _separate_estimation(data: Inputs, frames: Mapping[int, pd.DataFrame]) -> pd
                 recursive_forecast(
                     group, "target", names, linear, start=start, min_train=cfg.min_train
                 )
-                for names in (["momentum_3"], ["momentum_3", "premium"])
+                for names in BAROMETER.values()
             )
             done = second.notna()
             y, dates = group.loc[done, "target"], group.loc[done, "origin"]
@@ -223,8 +224,8 @@ def _separate_estimation(data: Inputs, frames: Mapping[int, pd.DataFrame]) -> pd
                     "Horyzont (mies.)": h,
                     "R² model A": r2_oos(y, 0 * y, first),
                     "R² model B": r2_oos(y, 0 * y, second),
-                    "p DM (B a A)": diebold_mariano(y, first, second, dates, h)[1],
-                    "p CW (B a A)": clark_west(y, first, second, dates, h - 1)[1],
+                    "p DM (B a A)": diebold_mariano(y, first, second, dates, horizon=h)[1],
+                    "p CW (B a A)": clark_west(y, first, second, dates, horizon=h)[1],
                     "Obserwacje": len(y),
                 }
             )
@@ -266,7 +267,8 @@ def _robustness(test: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for name, group in checks.items():
         result = score(group, "target", "rw", "model_b", horizon=6)
-        nested = clark_west(group["target"], group["rw"], group["model_b"], group["origin"], 5)
+        y, rw, second = group["target"], group["rw"], group["model_b"]
+        nested = clark_west(y, rw, second, group["origin"], horizon=6)
         rows.append(
             {
                 "Wariant": name,

@@ -63,14 +63,11 @@ def parse_ticker(ticker: str) -> tuple[str, str, str]:
     return core.upper(), core[:3].upper(), core[3:].upper()
 
 
-def bars_to_rows(ticker: str, bars: list[Bar]) -> list[dict[str, Any]]:
-    pair, base, quote = parse_ticker(ticker)
+def bar_rows(bars: list[Bar], **labels: str) -> list[dict[str, Any]]:
+    """Dzienne świece z dni roboczych; Yahoo bywa, że oddaje też weekendowe (artefakt)."""
     return [
         {
-            "pair": pair,
-            "ticker": ticker,
-            "base_ccy": base,
-            "quote_ccy": quote,
+            **labels,
             "date": day,
             "open": o,
             "high": h,
@@ -79,9 +76,13 @@ def bars_to_rows(ticker: str, bars: list[Bar]) -> list[dict[str, Any]]:
             "available_at_utc": day_start(day) + timedelta(days=1),
         }
         for day, o, h, lo, c in bars
-        if day.weekday()
-        < 5  # Yahoo bywa oddaje świece weekendowe (artefakt); historia ich nie zawiera
+        if day.weekday() < 5
     ]
+
+
+def bars_to_rows(ticker: str, bars: list[Bar]) -> list[dict[str, Any]]:
+    pair, base, quote = parse_ticker(ticker)
+    return bar_rows(bars, pair=pair, ticker=ticker, base_ccy=base, quote_ccy=quote)
 
 
 def _job(ticker: str, history_start: date, now: datetime, download: Downloader) -> Job:

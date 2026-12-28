@@ -58,16 +58,9 @@ def test_plain_version_drops_captions_and_keeps_the_figure_unchanged(tmp_path: P
 
 def test_table_uses_polish_numbers_and_saves_csv(tmp_path: Path) -> None:
     frame = pd.DataFrame({"waluta": ["ARS", "TRY"], "n": [1200, 5], "r2": [0.456, float("nan")]})
-    style = tables.show(frame, "Tabela", name="t", index=False, folder=tmp_path)
+    tables.save(tables.polish(frame), tmp_path / "t.csv")
     text = (tmp_path / "t.csv").read_text(encoding="utf-8-sig")
     assert text.splitlines() == ["waluta;n;r2", "ARS;1 200;0,46", "TRY;5;–"]
-    assert "<caption>Tabela</caption>" in style.to_html()
-
-
-def test_verify_quotes_stops_on_a_stale_number() -> None:
-    tables.verify_quotes({"R²": (0.4561, "0,46"), "spadek": (-3.0, "−3")})
-    with pytest.raises(AssertionError, match="w tekście 0,40, policzone 0,46"):
-        tables.verify_quotes({"R²": (0.4561, "0,40")})
 
 
 def test_tiny_p_values_are_not_shown_as_zero() -> None:

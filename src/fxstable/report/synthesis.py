@@ -12,8 +12,9 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-from fxstable.features.hypotheses.inputs import DAY
+from fxstable.features.hypotheses.inputs import DAY, official_rate, p2p_prices
 from fxstable.features.hypotheses.monthly import month_code
+from fxstable.features.hypotheses.specs import BAROMETER
 from fxstable.features.ops import pct_log
 from fxstable.modeling.evaluation import (
     bootstrap_r2,
@@ -37,7 +38,6 @@ WITHOUT = "bez ARS i NGN"
 FULL_MONTH = 15  # najmniej dni z notowaniem USDT w miesiącu
 ENOUGH = 12  # najmniej miesięcy prognoz, by ocenić jedną walutę
 PEG, PEG_END = 6.96, pd.Timestamp("2026-06-29")  # stały kurs boliviano i pierwszy dzień bez niego
-FEATURES = {"model_a": ["momentum_3"], "model_b": ["momentum_3", "premium"]}
 MARKET = {"open": "rynek działa", "closed": "rynek zamknięty lub ograniczony"}
 
 Frames = Mapping[int, pd.DataFrame]
@@ -71,7 +71,7 @@ def _with_usdt(data: Inputs, frames: Frames) -> dict[int, pd.DataFrame]:
         result = recursive_forecast(
             both.reset_index(drop=True),
             "target",
-            FEATURES["model_b"],
+            BAROMETER["B"],
             linear,
             start=start,
             min_train=cfg.min_train,
@@ -103,7 +103,7 @@ def _usdt_premium(frames: Frames) -> pd.DataFrame:
                     "R² premia MFW": r2_oos(y, rw, used["model_b"]),
                     "R² premia USDT": r2_oos(y, rw, used["model_usdt"]),
                     "p CW (premia USDT a A)": clark_west(
-                        y, used["model_a"], used["model_usdt"], dates, h - 1
+                        y, used["model_a"], used["model_usdt"], dates, horizon=h
                     )[1],
                 }
             )
@@ -215,12 +215,10 @@ def _bolivian_exit(data: Inputs, frames: Frames) -> dict[int, pd.DataFrame]:
 
     Model uczy się tylko na danych MFW dla innych walut. Dane MFW o boliviano kończą się w 2023 r.
     """
-    offers, fixings = data.silver["p2p_prices"], data.silver["official_fixings"]
-    offers = offers[(offers["platform"] == "binance_p2p") & (offers["fiat"] == "BOB")]
-    day = offers["available_at_utc"].dt.tz_localize(None).dt.normalize()
-    price = pct_log(offers.groupby(day)["mid"].median())
+    offers = p2p_prices(data.silver, "binance_p2p", "BOB").tz_localize(None)
+    price = pct_log(offers.resample("D").median())
     price = price - _dollar_price(data)[1].reindex(price.index).fillna(0)
-    rate = fixings[fixings["source"] == "bolivia"].set_index("date")["rate"].sort_index()
+    rate = official_rate(data.silver, "bolivia", "BOB")
     last = rate.index.max() + DAY
     days = pd.date_range(price.index.min() - pd.DateOffset(months=4), last - DAY)
     official = pct_log(rate[rate.index >= PEG_END].reindex(days).ffill().fillna(PEG))
@@ -242,8 +240,8 @@ def _bolivian_exit(data: Inputs, frames: Frames) -> dict[int, pd.DataFrame]:
             }
         ).dropna()
         both = pd.concat([frame[frame["currency"] != "BOB"], case], ignore_index=True)
-        for name, columns in FEATURES.items():
-            both[name] = recursive_forecast(
+        for version, columns in BAROMETER.items():
+            both[f"model_{version.lower()}"] = recursive_forecast(
                 both,
                 "target",
                 columns,

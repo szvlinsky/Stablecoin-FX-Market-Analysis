@@ -54,3 +54,6 @@ TABLES: dict[str, TableSpec] = {
         keys=("date",), outcomes=("target",), baseline=("lag",), stablecoin=("gap",)
     ),
 }  # fmt: skip
+
+# Test główny H2 używa tylko dwóch cech; pełny zestaw tabeli `monthly` to sprawdzian odporności.
+BAROMETER = {"A": ["momentum_3"], "B": ["momentum_3", "premium"]}
