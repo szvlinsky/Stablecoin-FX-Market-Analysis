@@ -9,6 +9,13 @@ Spisany 28 grudnia 2026 r., przed obejrzeniem jakichkolwiek wyników na danych p
 3. Cechy, modele, zakresy strojenia i wersje bibliotek (`uv.lock`) pozostają bez zmian.
 4. Raportowane są wszystkie wyniki, także niekorzystne. Zmiana planu wymaga dopisku z datą i powodem.
 
+## Zmiany planu
+
+- **28 grudnia 2026 r., przed pobraniem nowych danych.** Źródło kursów MEP i CCL powtarza czasem stary kurs w zwykły
+  dzień handlowy. Zmiana liczona przez taką lukę obejmowała kilka sesji, a nie jedną noc, więc takie obserwacje
+  odpadają. Dni wolne opisuje lista `hypotheses.overnight.holidays`. Przed testem trzeba ją porównać z urzędowym
+  kalendarzem na 2027 r.
+
 ## Co uznamy za potwierdzenie
 
 Liczą się tylko prognozy, których wyniku praca nie znała: kolumny `_recent` w `comparison_metrics.csv`.

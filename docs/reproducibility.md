@@ -4,7 +4,7 @@ Zamrożony stan pracy, powtórzenie badania na nowych danych i codzienna praca z
 
 ## Zamrożenie wyników i powtórzenie po czasie
 
-Wyniki pracy wyznaczają trzy rzeczy: commit (tag `thesis-v3`), `params.yaml` i skrót danych w `dvc.lock`. Próba kończy
+Wyniki pracy wyznaczają trzy rzeczy: commit (tag `thesis-v4`), `params.yaml` i skrót danych w `dvc.lock`. Próba kończy
 się na `sample.end`, a `sample.raw_asof` ukrywa wszystko, co pobrano później. Warstwa raw jest tylko dopisywana, więc po
 kolejnym `ingest` komenda `dvc repro` daje te same tabele co w pracy.
 
@@ -36,8 +36,8 @@ Pojedyncze sekcje raportu liczy `uv run fxstable report barometer argentina` (na
 | przeliczyć to, co się zmieniło | `uv run dvc repro` |
 | przeliczyć wszystko od zera (ok. 5 minut) | `uv run dvc repro -f` |
 | przeliczyć jeden etap z poprzednikami | `uv run dvc repro evaluate` |
-| porównać miary i parametry z inną gałęzią lub tagiem | `uv run dvc metrics diff thesis-v3`, `uv run dvc params diff thesis-v3` |
-| wrócić do stanu z pracy | `git switch --detach thesis-v3`, potem `uv run dvc checkout` |
+| porównać miary i parametry z inną gałęzią lub tagiem | `uv run dvc metrics diff thesis-v4`, `uv run dvc params diff thesis-v4` |
+| wrócić do stanu z pracy | `git switch --detach thesis-v4`, potem `uv run dvc checkout` |
 
 Przed przejściem na inny commit zapisz nowo pobrane dane (`uv run dvc commit -f ingest`), bo `dvc checkout` odtwarza
 `data/raw` z tamtego commita. Gdy wynik komendy trafia do pliku lub potoku w systemie Windows, ustaw `PYTHONUTF8=1`.

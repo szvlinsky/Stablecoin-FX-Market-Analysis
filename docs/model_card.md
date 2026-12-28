@@ -20,7 +20,10 @@ Główny model hipotezy H2. Korzystają z niego kalkulator w aplikacji i adres `
 ## Kiedy nie ufać prognozie
 
 - **Rachunek jest otwarty.** Model nie był tam lepszy od błądzenia losowego.
-- **Potrzebna jest data.** Premia mówi o skali przyszłej zmiany, a nie o jej terminie.
+- **Potrzebna jest data albo dokładna skala.** Premia nie wskazuje terminu, a przed 20 największymi osłabieniami
+  model prognozował średnio 15% zamiast 67%.
+- **Szukasz pewnego ostrzeżenia.** Od 2018 r. premia przekroczyła 10% po spokojnym okresie 20 razy. W ciągu sześciu
+  miesięcy waluta osłabła o ponad 10% w 4 z 19 znanych przypadków, a zwykle dzieje się tak w 8% miesięcy.
 - **Kraj nie przypomina Argentyny ani Nigerii.** Z tych dwóch krajów pochodzi większość poprawy. Bez nich R² na
   6 miesięcy spada do 0,08.
 - **Premia jest wyższa niż w danych.** Model przedłuża wtedy linię poza to, co widział. Aplikacja o tym ostrzega.

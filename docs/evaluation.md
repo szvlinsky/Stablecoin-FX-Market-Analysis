@@ -35,6 +35,12 @@ a potem jeden test na nowych danych z `optuna: false`. OLS nie ma parametrów, w
 i skrót `dvc.lock`. Dziennik jest lokalny (`mlflow.db`, `mlruns/`, oba poza gitem), a wysyłanie statystyk użycia jest
 wyłączone. Biblioteka jest w osobnej grupie `tracking`, bo dodaje około 30 pakietów.
 
+## Reguła oceny
+
+Cena stablecoina pomaga, gdy model B jest lepszy od **obu** modeli bez niej: modelu A i błądzenia losowego. Wspólna
+wartość p to większa z dwóch wartości p, a korekta Holma obejmuje wszystkie porównania danej hipotezy
+([rule.py](../src/fxstable/report/rule.py)).
+
 ## Eksperyment w kilku liniach
 
 Każda tabela ma kolumny `origin` (kiedy cechy są znane) i `resolved` (kiedy znany jest wynik), więc jedna funkcja

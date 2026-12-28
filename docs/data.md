@@ -23,7 +23,7 @@
 | H1: rynek otwarty | `dataset` | waluta i dzień | Czy cechy stablecoinów poprawiają prognozę kursu na 1, 5 i 21 dni? |
 | H1: rynek otwarty | `hypotheses/clock` | waluta, źródło kursu i dzień | Ile „przewidywalności” powstaje z łączenia danych po dacie zamiast po godzinie? |
 | H2: zamknięty rachunek kapitałowy | `hypotheses/monthly` | horyzont, waluta i miesiąc | Czy wysoka premia poprzedza osłabienie kursu oficjalnego (59 walut, dane MFW)? |
-| H3: rynek zamknięty w nocy | `hypotheses/overnight` | kurs i dzień sesji | Czy zmiana USDT/ARS między sesjami zapowiada kurs MEP, CCL i blue na następnej sesji? |
+| H3: rynek zamknięty w nocy | `hypotheses/overnight` | kurs i dzień sesji (`target` tylko wtedy, gdy oba notowania są z kolejnych dni roboczych) | Czy zmiana USDT/ARS między sesjami zapowiada kurs MEP, CCL i blue na następnej sesji? |
 | H4: kurs ustalany urzędowo | `hypotheses/official` | dzień | Czy poranna cena P2P zapowiada kurs banku centralnego Boliwii na następny dzień? Porównanie z Kolumbią (TRM) liczy `fxstable report`. |
 
 Klucze, kolumny znające przyszłość oraz cechy modeli A i B każdej tabeli `hypotheses/` opisuje słownik `TABLES`
