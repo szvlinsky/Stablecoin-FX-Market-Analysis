@@ -6,6 +6,7 @@ import re
 
 _TAGS = re.compile(r"<[^>]*>")
 _IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+_QUERY = re.compile(r"(https?://[^\s?'\"]+)\?[^\s'\"]*")  # parametry adresu, w tym klucz API
 _SPACES = re.compile(r"\s+")
 _NETWORK_NAMES = {"NetworkError", "ExchangeNotAvailable", "TransportError", "RetryableHttpError"}
 
@@ -36,8 +37,8 @@ def classify_error(exc: BaseException) -> str:
 
 
 def short_message(exc: BaseException, limit: int = 160) -> str:
-    """Krótki, jednoliniowy opis błędu: bez HTML i adresów IP, przycięty do limit znaków."""
+    """Krótki, jednoliniowy opis błędu: bez HTML, adresów IP i parametrów URL (kluczy API)."""
     text = f"{type(exc).__name__}: {exc}"
-    text = _IPV4.sub("<ip>", _TAGS.sub(" ", text))
+    text = _IPV4.sub("<ip>", _QUERY.sub(r"\1", _TAGS.sub(" ", text)))
     text = _SPACES.sub(" ", text).strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"

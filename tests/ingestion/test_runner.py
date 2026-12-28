@@ -89,9 +89,23 @@ def test_first_run_writes_everything_and_second_run_is_incremental() -> None:
     assert seen == [None, datetime(2026, 1, 3, tzinfo=UTC)]  # ostatnia data 6.01 minus 3 dni
 
 
-def test_empty_first_fetch_is_reported_as_empty_not_error() -> None:
-    result = run_job(job("S", [], []), MemoryStore(), run_id="r", fetched_at=NOW, overlap_days=3)
-    assert result.status == "empty"
+def test_no_data_is_empty_at_first_and_stale_once_there_is_history() -> None:
+    store = MemoryStore()
+
+    def fetch(rows: list[dict[str, Any]]) -> str:
+        return run_job(job("S", rows, []), store, run_id="r", fetched_at=NOW, overlap_days=3).status
+
+    assert [fetch([]), fetch([fred_row(5, 1.0)]), fetch([])] == ["empty", "ok", "stale"]
+
+
+def test_full_run_ignores_the_history_and_stores_changed_availability() -> None:
+    store = MemoryStore()
+    seen: list[datetime | None] = []
+    run_job(job("S", [fred_row(5, 1.0)], seen), store, run_id="r1", fetched_at=NOW, overlap_days=3)
+    later = {**fred_row(5, 1.0), "available_at_utc": NOW}  # ta sama wartość, inna reguła
+    result = run_job(job("S", [later], seen), store, run_id="r2", fetched_at=NOW, overlap_days=None)
+    assert seen == [None, None]
+    assert (result.n_new, result.n_changed) == (0, 1)
 
 
 def test_errors_are_isolated_per_job() -> None:

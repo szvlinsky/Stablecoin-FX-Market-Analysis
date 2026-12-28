@@ -1,0 +1,10 @@
+﻿Rachunek kapitałowy;Horyzont (mies.);R² model A;R² model B;Mniejszy błąd bezwzględny, A (%);Mniejszy błąd bezwzględny, B (%);Obserwacje
+zamknięty;3;0,10;0,27;3,1;6,9;939
+zamknięty;6;0,14;0,37;3,9;11,7;876
+zamknięty;12;0,15;0,43;4,4;17,7;751
+zamknięty, bez ARS i NGN;3;0,02;0,05;−0,2;−2,1;807
+zamknięty, bez ARS i NGN;6;0,04;0,08;−0,9;−1,0;750
+zamknięty, bez ARS i NGN;12;0,01;0,10;−1,4;2,1;637
+otwarty;3;−0,09;−0,02;−5,8;−2,3;1 213
+otwarty;6;−0,14;−0,04;−9,3;−4,2;1 119
+otwarty;12;−0,23;−0,05;−16,6;−7,7;945

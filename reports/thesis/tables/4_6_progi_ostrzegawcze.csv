@@ -1,0 +1,9 @@
+﻿Próba;Próg premii (%);Ostrzeżenia (miesiące);Waluty;w tym ARS i NGN;Trafne (%);Wykryte zdarzenia (%);Fałszywe alarmy (%);Częstość zdarzeń (%)
+wszystkie waluty;5;486;40;160;33;43;11;11
+wszystkie waluty;10;229;25;142;45;28;4;11
+wszystkie waluty;20;119;7;102;61;20;2;11
+wszystkie waluty;40;65;3;64;77;14;1;11
+bez ARS i NGN;5;326;38;0;19;24;9;8
+bez ARS i NGN;10;87;23;0;22;7;2;8
+bez ARS i NGN;20;17;5;0;47;3;0;8
+bez ARS i NGN;40;1;1;0;100;0;0;8

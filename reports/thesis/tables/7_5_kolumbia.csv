@@ -1,0 +1,7 @@
+﻿Model;Punkt odniesienia;Próba;R²;p (DM);p (CW);Od;Dni
+AR(1) i USDT;AR(1);cała próba;0,079;<0,001;<0,001;30.03.2023;881
+AR(1) i USDT;AR(1);okres testu dla Boliwii;0,096;0,280;0,062;31.08.2026;77
+AR(1) i USDT;AR(1);okres z kursem rynkowym;0,064;0,001;<0,001;28.05.2024;609
+AR(1) i kurs rynkowy;AR(1);okres z kursem rynkowym;0,300;<0,001;<0,001;28.05.2024;609
+AR(1) i kurs rynkowy oraz USDT;AR(1) i kurs rynkowy;okres z kursem rynkowym;−0,002;0,554;0,496;28.05.2024;609
+AR(1) i USDT z 13:00 (za późno);AR(1);cała próba;0,660;<0,001;<0,001;30.03.2023;881

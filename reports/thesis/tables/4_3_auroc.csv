@@ -1,0 +1,4 @@
+﻿Próba;Obserwacje;Zdarzenia;AUROC: premia;90% przedział (premia);AUROC: zmiana kursu z 3 mies.;90% przedział (zmiana kursu z 3 mies.)
+wszystkie waluty;3 358;368;0,70;"[0,57; 0,80]";0,69;"[0,60; 0,77]"
+rachunek zamknięty;1 350;233;0,69;"[0,55; 0,81]";0,70;"[0,58; 0,79]"
+rachunek zamknięty, bez ARS i NGN;1 179;150;0,57;"[0,47; 0,68]";0,61;"[0,53; 0,68]"

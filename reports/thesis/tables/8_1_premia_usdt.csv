@@ -1,0 +1,10 @@
+﻿Rachunek kapitałowy;Horyzont (mies.);Waluty;Obserwacje;R² model A;R² premia MFW;R² premia USDT;p CW (premia USDT a A)
+zamknięty;3;7;385;0,11;0,32;0,32;0,014
+zamknięty;6;7;364;0,16;0,43;0,42;0,021
+zamknięty;12;7;322;0,17;0,49;0,47;0,018
+zamknięty, bez ARS i NGN;3;5;280;−0,03;0,02;0,02;0,002
+zamknięty, bez ARS i NGN;6;5;265;−0,05;0,02;0,03;0,002
+zamknięty, bez ARS i NGN;12;5;235;−0,18;−0,04;−0,02;0,012
+otwarty;3;6;160;−0,21;−0,08;−0,11;0,109
+otwarty;6;6;142;−0,34;−0,12;−0,15;0,101
+otwarty;12;6;106;−0,80;−0,24;−0,31;0,062

@@ -12,5 +12,11 @@ scripts/
 !data/*.dvc
 mlruns/
 *.db
-notebooks/
-docs/
+reports/*
+# metryki etapów DVC są małe i mają być widoczne w przeglądzie zmian
+!reports/preprocessing/
+!reports/features/
+!reports/evaluation/
+!reports/thesis/
+notebooks/*
+thesis/*

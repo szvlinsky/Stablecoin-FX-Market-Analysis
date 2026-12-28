@@ -1,4 +1,4 @@
-"""Klej: buduje plan pobierania dla wybranych źródeł z prawdziwymi zależnościami (sieć)."""
+"""Rejestr źródeł: nazwa -> plan pobierania z prawdziwymi zależnościami (sieć, klucze API)."""
 
 from __future__ import annotations
 
@@ -9,18 +9,44 @@ from datetime import datetime
 import ccxt
 
 from fxstable.config import Settings
-from fxstable.ingestion.http import get_json
+from fxstable.ingestion.http import get_bytes, get_json, get_text, post_json
 from fxstable.ingestion.sources import (
+    argentina,
+    bis,
     bluelytics,
+    bolivia,
     ccxt_ohlcv,
     defillama,
+    fear_greed,
+    fixings,
     fred,
+    imf,
+    p2p,
     yahoo_fx,
     yahoo_market,
 )
 from fxstable.ingestion.sources.base import Job, PlanResult
 
-SOURCE_NAMES = ("ccxt", "yahoo_fx", "yahoo_market", "bluelytics", "defillama", "fred")
+Planner = Callable[[Settings, datetime], PlanResult]
+
+# Giełdy (ccxt) mają dodatkowy wybór `venues`, dlatego buduje je `collect_plans`.
+SOURCES: dict[str, Planner] = {
+    "yahoo_fx": lambda s, now: yahoo_fx.plan(s, now=now, download=yahoo_fx.yfinance_download),
+    "yahoo_market": lambda s, now: yahoo_market.plan(s, now=now),
+    "bluelytics": lambda s, now: bluelytics.plan(s, now=now, fetch_json=get_json),
+    "defillama": lambda s, now: defillama.plan(s, now=now, fetch_json=get_json),
+    "fred": lambda s, now: fred.plan(
+        s, now=now, fetch_json=get_json, api_key=os.environ.get(s.fred.api_key_env)
+    ),
+    "fear_greed": lambda s, now: fear_greed.plan(s, now=now, fetch_json=get_json),
+    "bis": lambda s, now: bis.plan(s, now=now, fetch_text=get_text),
+    "argentina": lambda s, now: argentina.plan(s, now=now, fetch_json=get_json),
+    "fixings": lambda s, now: fixings.plan(s, now=now, fetch_json=get_json, fetch_bytes=get_bytes),
+    "imf": lambda s, now: imf.plan(s, now=now, fetch_text=get_text, fetch_bytes=get_bytes),
+    "bolivia": lambda s, now: bolivia.plan(s, now=now, fetch_text=get_text),
+    "p2p": lambda s, now: p2p.plan(s, now=now, fetch_json=get_json, post_json=post_json),
+}
+SOURCE_NAMES = ("ccxt", *SOURCES)
 
 
 def collect_plans(
@@ -43,17 +69,8 @@ def collect_plans(
             result = ccxt_ohlcv.plan(
                 settings, now=now, retry_on=(ccxt.NetworkError,), venues=venues
             )
-        elif name == "yahoo_fx":
-            result = yahoo_fx.plan(settings, now=now, download=yahoo_fx.yfinance_download)
-        elif name == "yahoo_market":
-            result = yahoo_market.plan(settings, now=now, download=yahoo_market.yfinance_download)
-        elif name == "bluelytics":
-            result = bluelytics.plan(settings, now=now, fetch_json=get_json)
-        elif name == "defillama":
-            result = defillama.plan(settings, now=now, fetch_json=get_json)
         else:
-            api_key = os.environ.get(settings.fred.api_key_env)
-            result = fred.plan(settings, now=now, fetch_json=get_json, api_key=api_key)
+            result = SOURCES[name](settings, now)
         jobs.extend(result.jobs)
         errors.update(result.errors)
     return PlanResult(jobs, errors)

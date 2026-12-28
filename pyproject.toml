@@ -1,7 +1,7 @@
 [project]
 name = "fxstable"
 version = "0.1.0"
-description = "Add your description here"
+description = "Czy zmienne stablecoinowe (USDT, USDC) wspierają prognozę kursów walut rynków wschodzących?"
 readme = "README.md"
 authors = [
     { name = "Wiktor Szyliński", email = "szylinskiwiktor@gmail.com" }
@@ -12,14 +12,19 @@ dependencies = [
     "duckdb>=2.0.1",
     "dvc>=3.67.1",
     "httpx>=0.29.0",
-    "ipykernel>=7.4.0",
+    "jinja2>=3.1.6",
+    "joblib>=1.5",
     "matplotlib>=3.11.2",
+    "optuna>=4.0",
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.16",
     "typer>=0.29.3",
+    "xgboost-cpu>=3.4.1",
     "yfinance>=1.7.0",
 ]
 
@@ -33,11 +38,21 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",
+    "pandas-stubs>=3.1.2.261202",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
+]
+notebooks = [ # tylko robocze notatniki; pakiet i CI ich nie potrzebują
+    "catboost>=1.2.8",
+    "ipykernel>=7.4.0",
+    "lightgbm>=4.6",
+    "shap>=0.50",
+]
+tracking = [ # dziennik prób (fxstable evaluate --track); poza domyślnymi grupami, bo to ok. 30 pakietów
+    "mlflow>=3",
 ]
 
 [tool.ruff]
@@ -48,6 +63,9 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "N", "C4"]
 
+[tool.ruff.lint.per-file-ignores]
+"notebooks/*" = ["E501", "C408"]  # notatniki: długie linie i dict(...) są czytelne
+
 [tool.mypy]
 strict = true
 python_version = "3.13"
@@ -56,8 +74,14 @@ files = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --cov=fxstable --cov-report=term-missing"
-markers = ["integration: testy uderzające w prawdziwe API (pomijane w CI)"]
+markers = [
+    "integration: testy uderzające w prawdziwe API (pomijane w CI)",
+    "slow: cały potok na sztucznych danych (w CI zawsze)",
+]
 
 [[tool.mypy.overrides]]
-module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*"]
+module = ["ccxt.*", "pyarrow.*", "yfinance.*", "duckdb.*", "mlflow.*"]
 ignore_missing_imports = true
+
+[tool.uv]
+default-groups = ["dev", "notebooks"]

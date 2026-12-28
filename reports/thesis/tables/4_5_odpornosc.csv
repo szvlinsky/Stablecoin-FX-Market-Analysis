@@ -1,0 +1,10 @@
+﻿Wariant;Waluty;Obserwacje;R² model B;90% przedział;p DM;p CW
+rachunek zamknięty (wynik główny);21;876;0,37;"[0,07; 0,48]";0,053;0,005
+bez ARS;20;813;0,21;"[0,02; 0,32]";0,049;0,002
+bez NGN;20;813;0,36;"[0,03; 0,49]";0,054;0,005
+bez ARS i NGN;19;750;0,08;"[−0,01; 0,14]";0,480;0,018
+tylko lata 2024–2026;14;326;0,07;"[−0,43; 0,31]";0,590;0,002
+obrót krypto co najmniej w 5. decylu;16;728;0,33;"[0,08; 0,45]";0,025;0,001
+podział według premii > 3%;24;419;0,44;"[0,13; 0,52]";0,069;0,008
+podział według premii > 5%;16;271;0,46;"[0,07; 0,53]";0,066;0,005
+podział według premii > 10%;6;131;0,47;"[0,14; 0,55]";0,044;0,003
