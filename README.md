@@ -74,6 +74,9 @@ uv run pytest --no-cov tests/test_full_pipeline.py
 Aplikacja odpowiada na pytania analityka: kiedy ufać cenie stablecoina, co mówi ona o wybranej walucie i ile warte są
 ostrzeżenia. Obie części tylko czytają gotowe wyniki, więc działają bez internetu. Potrzebują folderu `data` z `dvc checkout`.
 
+Kalendarz w aplikacji ([events.csv](src/fxstable/app/events.csv)) zawiera wybory i publikacje inflacji w Argentynie oraz
+decyzje Fed, z datą ogłoszenia terminu i źródłem. Dopisuje się go ręcznie. Modele z niego nie korzystają.
+
 ```bash
 uv run --group app streamlit run src/fxstable/app/dashboard.py    # aplikacja: http://localhost:8501
 uv run --group app uvicorn fxstable.app.api:app                   # API: http://localhost:8000/docs

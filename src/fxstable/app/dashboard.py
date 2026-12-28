@@ -13,11 +13,14 @@ from fxstable.app.barometer import Barometer, fit_barometers, last_known
 from fxstable.app.data import (
     MISSING,
     MODEL_CARD,
+    election_nights,
+    events,
     has_data,
     load_inputs,
     overview,
     replications,
     thesis_table,
+    upcoming,
 )
 from fxstable.modeling.evaluation import r2_oos
 from fxstable.modeling.settings import ExperimentName
@@ -27,7 +30,8 @@ from fxstable.report.quote_timing import ORDER
 from fxstable.report.synthesis import MARKET
 from fxstable.viz.theme import INK, NEUTRAL, ROLES, number
 
-DAYS, YEARS = alt.Axis(format="%d.%m.%Y"), alt.Axis(format="%Y", tickCount="year")
+DAY = "%d.%m.%Y"
+DAYS, YEARS = alt.Axis(format=DAY), alt.Axis(format="%Y", tickCount="year")
 COMMA = alt.Axis(labelExpr="replace(datum.label, '.', ',')")
 MONTH = alt.Tooltip("data:T", format="%m.%Y")
 GAIN = "R² ponad lepszy z prostych modeli"
@@ -134,6 +138,30 @@ def _with_ols(
 def _first(currencies: list[str]) -> int:
     """Argentyna na początek, bo to najważniejszy przykład w pracy."""
     return currencies.index("ARS") if "ARS" in currencies else 0
+
+
+def _calendar(currency: str) -> None:
+    """Terminy znane z góry. Kalendarz nie jest cechą żadnego modelu."""
+    st.subheader("Najbliższe wydarzenia")
+    coming = upcoming(events(), currency, pd.Timestamp.now("UTC"))
+    if coming.empty:
+        st.info("Kalendarz się skończył. Nowe terminy dopisuje się w pliku `events.csv`.")
+        return
+    local = coming["time_utc"].dt.tz_convert("Europe/Warsaw")
+    shown = pd.DataFrame(
+        {
+            "Czas polski": local.dt.strftime(f"{DAY} %H:%M"),
+            "Wydarzenie": coming["event"],
+            "Termin znany od": coming["known_since"].dt.strftime(DAY),
+            "Źródło": coming["source"],
+        }
+    )
+    link = st.column_config.LinkColumn(display_text="otwórz")
+    st.dataframe(shown, hide_index=True, column_config={"Źródło": link})
+    scope = "tylko decyzje Fed"
+    if currency == "ARS":
+        scope = "wybory (godzina zamknięcia lokali), inflację i decyzje Fed"
+    st.caption(f"Kalendarz obejmuje {scope}. Terminy mogą się zmienić, a modele ich nie używają.")
 
 
 def verdict() -> None:
@@ -247,12 +275,23 @@ def currency_card() -> None:
     st.subheader("Premia krypto")
     line = alt.Chart(shown).mark_line(strokeWidth=2, color=ROLES["stablecoin"])
     tooltip = [MONTH, alt.Tooltip("premia (%):Q", format=".1f")]
-    _show(line.encode(alt.X("data:T", axis=YEARS), alt.Y("premia (%):Q"), tooltip=tooltip), shown)
+    chart = line.encode(alt.X("data:T", axis=YEARS), alt.Y("premia (%):Q"), tooltip=tooltip)
+    votes = events().query("currency == @currency and event.str.startswith('Wybory')")
+    votes = votes.assign(data=votes["time_utc"].dt.tz_localize(None))
+    votes = votes[votes["data"] <= shown["data"].max()]
+    if len(votes):
+        label = [alt.Tooltip("event:N", title="wydarzenie"), alt.Tooltip("data:T", format=DAY)]
+        marks = alt.Chart(votes).mark_rule(strokeDash=[4, 4], strokeWidth=2, color=NEUTRAL)
+        chart = marks.encode(alt.X("data:T"), tooltip=label) + chart
+    _show(chart, shown)
+    if len(votes):
+        st.caption("Linie przerywane to dni wyborów.")
     own = test[test["currency"] == currency].sort_values("month").rename(columns={"month": "date"})
     if len(own):
         st.subheader("Prognozy z testu i to, co się wydarzyło")
         _r2(own, "model_a", "model_b")
         _forecast_lines(own, "model_a", "model_b", YEARS)
+    _calendar(currency)
     st.caption(f"Ostatnie dane tej waluty: {row['month']:%m.%Y}. MFW podaje je z opóźnieniem.")
 
 
@@ -320,6 +359,18 @@ def argentina() -> None:
     st.subheader("Kiedy sygnał pomagał")
     st.dataframe(thesis_table("6_3_kiedy_pomaga"), hide_index=True)
     st.caption("To dokładność prognozy, a nie zysk z handlu: praca nie ocenia opłacalności.")
+    st.subheader("Noce po wyborach")
+    st.write(
+        "Wybory są w niedzielę, gdy giełda stoi, a USDT nadal się notuje. Dlatego po nich jego "
+        "nocna cena może znaczyć więcej niż zwykle. To przypuszczenie: przypadków jest za mało, "
+        "aby je sprawdzić."
+    )
+    nights = election_nights(events(), _data().hypothesis("overnight").query("rate == @rate"))
+    nights["date"] = nights["date"].dt.strftime(DAY)
+    for column in ("night", "target"):
+        nights[column] = nights[column].map(lambda value: number(value, 1))
+    st.dataframe(nights.set_axis(["Sesja", "Po czym", x, y], axis=1), hide_index=True)
+    _calendar(currency)
 
 
 def official() -> None:

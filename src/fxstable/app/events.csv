@@ -1,0 +1,26 @@
+time_utc,currency,event,known_since,source
+2019-08-11 21:00,ARS,Wybory: prawybory prezydenckie,2019-05-10,https://www.argentina.gob.ar/normativa/nacional/norma-322972/texto
+2019-10-27 21:00,ARS,Wybory prezydenckie,2019-05-10,https://www.argentina.gob.ar/normativa/nacional/norma-322972/texto
+2021-09-12 21:00,ARS,Wybory: prawybory do Kongresu,2021-06-04,https://www.argentina.gob.ar/normativa/nacional/norma-350680/texto
+2021-11-14 21:00,ARS,Wybory do Kongresu,2021-06-04,https://www.argentina.gob.ar/normativa/nacional/norma-350680/texto
+2023-08-13 21:00,ARS,Wybory: prawybory prezydenckie,2023-03-16,https://www.argentina.gob.ar/sites/default/files/cronograma_electoral_2023.pdf
+2023-10-22 21:00,ARS,"Wybory prezydenckie, pierwsza tura",2023-03-16,https://www.argentina.gob.ar/sites/default/files/cronograma_electoral_2023.pdf
+2023-11-19 21:00,ARS,"Wybory prezydenckie, druga tura",2023-03-16,https://www.argentina.gob.ar/sites/default/files/cronograma_electoral_2023.pdf
+2025-09-07 21:00,ARS,Wybory w prowincji Buenos Aires,2025-04-07,https://normas.gba.gob.ar/documentos/6GZn5Kf5.html
+2025-10-26 21:00,ARS,Wybory do Kongresu,2025-03-13,https://www.boletinoficial.gob.ar/detalleAviso/primera/322684/1
+2027-01-14 19:00,ARS,Inflacja (IPC) za grudzień,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-01-27 19:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-02-12 19:00,ARS,Inflacja (IPC) za styczeń,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-03-12 19:00,ARS,Inflacja (IPC) za luty,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-03-17 18:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-04-15 19:00,ARS,Inflacja (IPC) za marzec,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-04-28 18:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-05-13 19:00,ARS,Inflacja (IPC) za kwiecień,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-06-09 18:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-06-11 19:00,ARS,Inflacja (IPC) za maj,2026-11-06,https://www.indec.gob.ar/ftp/cuadros/publicaciones/calendario_1sem2027.pdf
+2027-07-28 18:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-09-15 18:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm
+2027-10-24 21:00,ARS,"Wybory prezydenckie, pierwsza tura",2026-08-03,https://www.lanacion.com.ar/politica/elecciones-2027-cuando-se-vota-para-presidente-en-la-argentina-nid03082026/
+2027-11-17 19:00,USD,Decyzja Fed,2026-11-12,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm
+2027-11-21 21:00,ARS,"Wybory prezydenckie, ewentualna druga tura",2026-12-17,https://www.noticiasnqn.com.ar/noticias/2026/12/17/365059-sin-las-paso-cuales-son-las-fechas-clave-del-calendario-electoral-2027
+2028-01-26 19:00,USD,Decyzja Fed,2025-09-05,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250905a.htm

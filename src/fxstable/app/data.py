@@ -19,6 +19,7 @@ from fxstable.config import (
 from fxstable.report.inputs import Inputs
 
 MODEL_CARD = PROJECT_ROOT / "docs" / "model_card.md"
+EVENTS = Path(__file__).with_name("events.csv")
 MISSING = "Brak danych badania. Uruchom `dvc checkout` albo podłącz folder `data` do kontenera."
 
 
@@ -49,6 +50,40 @@ def overview() -> pd.DataFrame:
         plain = table[name].str.replace("−", "-").str.replace(",", ".")
         table[name] = pd.to_numeric(plain.str.replace(r"\s", "", regex=True), errors="coerce")
     return table
+
+
+def events(path: Path = EVENTS) -> pd.DataFrame:
+    """Wydarzenia znane z góry. `known_since`: najpóźniejsza data ogłoszenia terminu."""
+    table = pd.read_csv(path, parse_dates=["time_utc", "known_since"])
+    return table.assign(time_utc=table["time_utc"].dt.tz_localize("UTC")).sort_values("time_utc")
+
+
+def upcoming(table: pd.DataFrame, currency: str, now: pd.Timestamp, each: int = 2) -> pd.DataFrame:
+    """Po `each` najbliższych wyborów, publikacji i decyzji Fed, już wtedy ogłoszonych."""
+    announced = table["known_since"].dt.tz_localize("UTC") <= now
+    chosen = table["currency"].isin([currency, "USD"]) & (table["time_utc"] >= now)
+    found = table[announced & chosen]
+    kind = found["event"].str.extract(r"^(\w+)", expand=False)
+    nearest: pd.DataFrame = found.groupby(kind).head(each)
+    return nearest
+
+
+def election_nights(table: pd.DataFrame, overnight: pd.DataFrame) -> pd.DataFrame:
+    """Pierwsza sesja po każdych wyborach: nocny ruch USDT i zmiana kursu."""
+    votes = table[table["event"].str.startswith("Wybory")].assign(
+        day=lambda frame: frame["time_utc"].dt.tz_localize(None).dt.normalize()
+    )
+    sessions = overnight.dropna(subset=["night", "target"]).sort_values("date")
+    sessions = sessions.assign(date=sessions["date"].astype(votes["day"].dtype))
+    joined = pd.merge_asof(
+        votes,
+        sessions[["date", "night", "target"]],
+        left_on="day",
+        right_on="date",
+        direction="forward",
+        tolerance=pd.Timedelta(days=4),
+    )
+    return joined.dropna(subset=["night"])[["date", "event", "night", "target"]]
 
 
 def replications(folder: Path = DEFAULT_REPLICATIONS_DIR) -> dict[str, pd.DataFrame]:

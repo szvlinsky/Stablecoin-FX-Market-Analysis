@@ -33,5 +33,8 @@ Gdy horyzonty albo kursy dają sprzeczne wyniki, ocena brzmi „nierozstrzygnię
 
 - **H2:** dojdzie około pięciu miesięcy danych, a prognozy na 3 i 6 miesięcy nakładają się na siebie. Wynik pokaże
   kierunek, a nie istotność.
+- **Wydarzenia z kalendarza** (dopisane 29 grudnia 2026 r., bez zmiany planu): do 24 maja 2027 r. wypada pięć publikacji
+  inflacji w Argentynie i trzy decyzje Fed. Wszystkie w trakcie sesji w Buenos Aires, a nie w nocy. Wyborów ogólnokrajowych
+  w tym czasie nie ma. Test nie pokaże więc, czy USDT pomaga bardziej po zapowiedzianych wydarzeniach.
 - **H3:** praca wiąże poprawę z okresami napięć. Spokojne pięć miesięcy może dać R² bliskie zera i nie będzie to
   dowód przeciw hipotezie, ale zostanie opisane jako brak potwierdzenia.
