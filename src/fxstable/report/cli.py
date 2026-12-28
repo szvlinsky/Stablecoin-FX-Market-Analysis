@@ -29,7 +29,9 @@ Params = Annotated[Path, typer.Option(help="Plik konfiguracji")]
 def report_command(
     only: Annotated[
         list[str] | None,
-        typer.Argument(help="Sekcje: data timing daily barometer monthly argentina bolivia"),
+        typer.Argument(
+            help="Sekcje: data timing daily barometer monthly argentina bolivia synthesis"
+        ),
     ] = None,
     params: Params = DEFAULT_PARAMS_PATH,
     processed_dir: Annotated[Path, typer.Option(help="Katalog silver")] = DEFAULT_PROCESSED_DIR,

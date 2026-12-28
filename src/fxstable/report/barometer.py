@@ -39,7 +39,7 @@ def _interval(row: Mapping[Any, Any] | pd.Series) -> str:
     return f"[{theme.number(row['ci_low'])}; {theme.number(row['ci_high'])}]"
 
 
-def _frames(data: Inputs) -> dict[int, pd.DataFrame]:
+def monthly_frames(data: Inputs) -> dict[int, pd.DataFrame]:
     """Panel miesięczny z prognozami `barometer`; brak prognozy oznacza okres uczenia."""
     monthly, frames = data.hypothesis("monthly"), {}
     for h in data.experiment("barometer").horizons:
@@ -292,7 +292,7 @@ def _cumulative_gain(test: pd.DataFrame) -> pd.DataFrame:
 def build(data: Inputs, out: Output) -> None:
     theme.use()
     monthly = data.hypothesis("monthly")
-    frames = _frames(data)
+    frames = monthly_frames(data)
     tests = {h: frame.dropna(subset=["model_b"]) for h, frame in frames.items()}
 
     latest = monthly[monthly["horizon"] == 3].copy()

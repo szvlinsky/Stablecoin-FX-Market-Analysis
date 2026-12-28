@@ -219,7 +219,7 @@ def _election_weekend(market: Market, out: Output) -> None:
     )
 
 
-def _forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]]]:
+def overnight_forecasts(data: Inputs) -> dict[str, tuple[pd.DataFrame, list[str]]]:
     """Kurs -> (panel z prognozami `overnight`, cechy modelu B)."""
     table, found = data.hypothesis("overnight"), {}
     for rate in RATES:
@@ -262,7 +262,7 @@ def _main(panels: Mapping[str, tuple[pd.DataFrame, list[str]]], start: int) -> p
 
 
 def _main_results(data: Inputs, market: Market, out: Output) -> None:
-    panels = _forecasts(data)
+    panels = overnight_forecasts(data)
     main = _main(panels, market.start)
     three = {str(c): 3 for c in main if str(c).startswith("p ")}
     out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
@@ -526,7 +526,7 @@ def _who_adjusts(market: Market, out: Output) -> None:
     )
 
 
-def _weekends(data: Inputs) -> pd.DataFrame:
+def weekends(data: Inputs) -> pd.DataFrame:
     """Rynki otwarte: ruch USDT w piątek po fixingu EBC i w weekend a poniedziałkowy fixing."""
     fixings, parts = data.silver["official_fixings"], []
     for currency in OPEN_MARKETS:
@@ -561,19 +561,25 @@ def _weekends(data: Inputs) -> pd.DataFrame:
     return weeks.assign(resolved=weeks["origin"] + 1, rw=0.0, month=month)
 
 
+def weekend_forecasts(weeks: pd.DataFrame) -> pd.DataFrame:
+    """Prognozy poniedziałkowego fixingu bez weekendowej zmiany ceny USDT (A) i z nią (B)."""
+    done = weeks.copy()
+    for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
+        done[version] = recursive_forecast(
+            done, "target", used, LinearRegression, start=RESTART, min_train=40
+        )
+    return done.dropna(subset=["B"])
+
+
 def _open_markets(data: Inputs, out: Output) -> None:
-    weeks = _weekends(data)
+    weeks = weekends(data)
     groups = {currency: weeks[weeks["currency"] == currency] for currency in OPEN_MARKETS}
     groups["razem bez TRY"] = weeks[weeks["currency"] != "TRY"]
     rows = []
     for label, part in groups.items():
         group = part.sort_values(["origin", "currency"]).reset_index(drop=True)
         fit = clustered_ols(group, "target", ["friday", "weekend"], "month")
-        for version, used in {"A": ["friday"], "B": ["friday", "weekend"]}.items():
-            group[version] = recursive_forecast(
-                group, "target", used, LinearRegression, start=RESTART, min_train=40
-            )
-        test = group.dropna(subset=["B"])
+        test = weekend_forecasts(group)
         y, rw = test["target"], test["rw"]
         rows.append(
             {

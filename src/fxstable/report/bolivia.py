@@ -30,7 +30,7 @@ COLOMBIA = {
 WINDOW = 6  # godzin: mediana cen USDT/COP, bo pojedyncze transakcje bywają błędne
 
 
-def _forecasts(data: Inputs, **timing: int) -> pd.DataFrame:
+def official_forecasts(data: Inputs, **timing: int) -> pd.DataFrame:
     """Prognozy AR(1) bez luki P2P i z nią; `timing` zmienia godzinę i dzień prognozy."""
     frame = official_table(data.silver, data.settings.hypotheses, **timing)
     frame = frame.dropna(subset=["target", "lag", "gap"]).reset_index(drop=True).assign(rw=0.0)
@@ -83,12 +83,12 @@ def _official_rate(data: Inputs, out: Output) -> None:
         ),
     )
 
-    correct = _forecasts(data)
+    correct = official_forecasts(data)
     results = _results(
         {
             "8:00 dnia d−1, cała próba": correct,
             "8:00 dnia d−1, bez epizodu z września": correct[~correct["date"].between(*EPISODE)],
-            "0:00 dnia d (za późno), cała próba": _forecasts(data, hour_utc=4, lead_days=0),
+            "0:00 dnia d (za późno), cała próba": official_forecasts(data, hour_utc=4, lead_days=0),
         }
     )
     three = {str(c): 3 for c in results if str(c).startswith("p ")}
@@ -122,7 +122,7 @@ def _official_rate(data: Inputs, out: Output) -> None:
     )
 
 
-def _colombian(
+def colombian_forecasts(
     data: Inputs, *, hour_utc: int = 12, window: int = WINDOW, market: bool = False
 ) -> pd.DataFrame:
     """Prognozy kursu TRM z dnia d wydane rano dnia d (12:00 UTC = 7:00), przed oknem transakcji.
@@ -160,8 +160,8 @@ def _gain(used: pd.DataFrame, base: str, model: str) -> dict[str, Any]:
 
 def _colombia(data: Inputs, out: Output, bolivian_start: pd.Timestamp) -> None:
     """Kolumbia: kurs też ogłaszany z opóźnieniem, ale zwykły rynek walutowy cały czas działa."""
-    whole, common = _colombian(data), _colombian(data, market=True)
-    late = _colombian(data, hour_utc=18)
+    whole, common = colombian_forecasts(data), colombian_forecasts(data, market=True)
+    late = colombian_forecasts(data, hour_utc=18)
     recent = whole[whole["date"] >= bolivian_start]
     usdt, spot = "AR(1) i USDT", "AR(1) i kurs rynkowy"
     rows = [
@@ -178,7 +178,7 @@ def _colombia(data: Inputs, out: Output, bolivian_start: pd.Timestamp) -> None:
     out.table("7_5_kolumbia", table, digits={"R²": 3, "p (DM)": 3, "p (CW)": 3})
 
     # Czy próba tak krótka jak w Boliwii wykryłaby zależność, która w Kolumbii istnieje?
-    length = len(_forecasts(data))
+    length = len(official_forecasts(data))
     spans = [whole.iloc[i : i + length] for i in range(len(whole) - length + 1)]
     short = pd.DataFrame([_gain(span, "ar", "usdt") for span in spans])
     detected = (short["R²"] > 0) & (short["p (DM)"] < 0.05)
@@ -194,7 +194,7 @@ def _colombia(data: Inputs, out: Output, bolivian_start: pd.Timestamp) -> None:
             "Kolumbia, krótkie próby z dodatnim R² (%)": (100 * (short["R²"] > 0).mean(), 0),
             **{
                 f"Kolumbia, R² przy medianie z {hours} h": (
-                    _gain(_colombian(data, window=hours), "ar", "usdt")["R²"],
+                    _gain(colombian_forecasts(data, window=hours), "ar", "usdt")["R²"],
                     2,
                 )
                 for hours in (1, 3, 6, 12)
@@ -292,6 +292,6 @@ def _p2p_against_exchange(data: Inputs, out: Output) -> None:
 def build(data: Inputs, out: Output) -> None:
     theme.use()
     _official_rate(data, out)
-    _colombia(data, out, _forecasts(data)["date"].min())
+    _colombia(data, out, official_forecasts(data)["date"].min())
     _argentine_ads(data, out)
     _p2p_against_exchange(data, out)
