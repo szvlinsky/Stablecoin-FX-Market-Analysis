@@ -9,6 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from fxstable.app import dolar
 from fxstable.app.barometer import Barometer, fit_barometers, last_known
 from fxstable.app.data import (
     MISSING,
@@ -410,6 +411,7 @@ PAGES: dict[str, Callable[[], None]] = {
     "Karta waluty": currency_card,
     "Ostrzeżenia": warnings,
     "Następny dzień": next_day,
+    "Dólar hoy": lambda: dolar.page(_data()),
     "Pułapka godzin": clock,
     "Metoda i dane": method,
 }

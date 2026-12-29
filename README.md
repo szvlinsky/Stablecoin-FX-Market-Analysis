@@ -74,6 +74,9 @@ uv run pytest --no-cov tests/test_full_pipeline.py
 Aplikacja odpowiada na pytania analityka: kiedy ufać cenie stablecoina, co mówi ona o wybranej walucie i ile warte są
 ostrzeżenia. Obie części tylko czytają gotowe wyniki, więc działają bez internetu. Potrzebują folderu `data` z `dvc checkout`.
 
+Strona „Dólar hoy” jest po hiszpańsku i dla kogoś, kto w Argentynie kupuje dolary. Ceny z danego dnia wpisuje się ręcznie,
+a strona porównuje koszt z prowizją i pokazuje, jak dzisiejsza różnica wypada na tle historii. Nie wydaje prognoz.
+
 Kalendarz w aplikacji ([events.csv](src/fxstable/app/events.csv)) zawiera wybory i publikacje inflacji w Argentynie oraz
 decyzje Fed, z datą ogłoszenia terminu i źródłem. Dopisuje się go ręcznie. Modele z niego nie korzystają.
 
