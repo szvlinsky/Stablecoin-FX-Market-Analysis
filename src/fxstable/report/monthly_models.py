@@ -13,7 +13,8 @@ ACCOUNTS = {"closed": "zamknięty", "open": "otwarty"}
 SHOWN = 6  # horyzont (mies.) pokazywany w szczegółach
 
 
-def _tests(data: Inputs) -> dict[int, pd.DataFrame]:
+def wide_frames(data: Inputs) -> dict[int, pd.DataFrame]:
+    """Horyzont -> prognozy z szerszego zestawu cech, kolumny `OLS_A`, `OLS_B` itd."""
     monthly, frames = data.hypothesis("monthly"), {}
     for h in data.experiment("monthly").horizons:
         frame = monthly[monthly["horizon"] == h].dropna(subset=["target", "premium", "momentum_12"])
@@ -57,7 +58,7 @@ def _results(data: Inputs) -> pd.DataFrame:
 
 
 def build(data: Inputs, out: Output) -> None:
-    frames = _tests(data)
+    frames = wide_frames(data)
     penalty = _penalty(data)
     digits = {"α model A": 0, "α model B": 0}
     digits |= {"R² walidacyjne A (%)": 1, "R² walidacyjne B (%)": 1}

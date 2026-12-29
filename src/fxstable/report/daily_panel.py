@@ -18,7 +18,7 @@ from fxstable.report.explain import mean_abs_shap
 from fxstable.report.inputs import Inputs
 from fxstable.report.output import Output, Quotes
 from fxstable.report.rule import beats_both
-from fxstable.viz import charts, theme
+from fxstable.viz import theme
 
 MODELS = ("OLS", "Ridge", "XGBoost")
 KEYS = ["Horyzont (dni)", "Model"]
@@ -316,20 +316,6 @@ def build(data: Inputs, out: Output) -> None:
     out.quote(section, {f"dryf TRY, {h} d., R²": (drift[h], 3) for h in drift.index})
 
     shares = pd.DataFrame({h: _importance(panel, h) for h in panel.tasks}).fillna(0)
-    ranking = shares[1].sort_values(ascending=False)
-    roles = ["model_b" if name in COIN else "model_a" for name in ranking.index]
-    out.figure(
-        "3_2_shap_grupy",
-        charts.bars(
-            ranking,
-            title="Udział grup cech w wartościach SHAP",
-            subtitle="XGBoost, model B, horyzont 1 dnia, okres testowy, %",
-            source="opracowanie własne.",
-            colors=[theme.ROLES[role] for role in roles],
-            digits=1,
-            unit="%",
-        ),
-    )
     coin = shares.loc[COIN].sum()
     out.quote(section, {f"SHAP stablecoiny, {h} d. (%)": (coin[h], 0) for h in coin.index})
 

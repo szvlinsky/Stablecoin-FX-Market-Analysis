@@ -32,6 +32,7 @@ from fxstable.report.barometer import TWO, WITHOUT, monthly_frames
 from fxstable.report.bolivia import colombian_forecasts, official_forecasts
 from fxstable.report.daily_panel import DailyPanel
 from fxstable.report.inputs import Inputs
+from fxstable.report.monthly_models import MODELS, wide_frames
 from fxstable.report.output import Output
 from fxstable.report.rule import beats_both
 from fxstable.viz import charts, theme
@@ -131,11 +132,13 @@ def _unseen_country(frame: pd.DataFrame, columns: list[str], cfg: ExperimentConf
     return forecasts
 
 
-def _checks(data: Inputs, frames: Frames) -> tuple[pd.DataFrame, dict[str, float]]:
-    """H2: czy premia nie zastępuje trendu kursu i czy zależność przenosi się na inny kraj."""
+def _checks(
+    data: Inputs, frames: Frames, with_usdt: Frames
+) -> tuple[pd.DataFrame, dict[str, float]]:
+    """H2: trend zamiast premii, kraj spoza próby, premia z cen USDT i bardziej złożone modele."""
     cfg, trend = data.experiment("barometer"), "momentum_12"
     start = month_code(f"{cfg.test_start:%Y-%m}")
-    rows, unseen = [], {}
+    rows, unseen, wide = [], {}, wide_frames(data)
     for h, frame in frames.items():
         with_trend = frame.dropna(subset=[trend]).reset_index(drop=True)
         hidden = frame.copy()
@@ -160,7 +163,11 @@ def _checks(data: Inputs, frames: Frames) -> tuple[pd.DataFrame, dict[str, float
             "wynik główny": frame,
             "z trendem kursu z 12 miesięcy": with_trend,
             "kraj nieznany modelowi": hidden,
+            "premia z cen USDT": with_usdt[h].assign(model_b=with_usdt[h]["model_usdt"]),
         }
+        for model in MODELS if h in wide else ():
+            names = {f"{model}_A": "model_a", f"{model}_B": "model_b"}
+            cases[f"szerszy zestaw cech, {model}"] = wide[h].rename(columns=names)
         for label, case in cases.items():
             closed = case[case["account"] == "closed"]
             row: dict[str, object] = {"Wariant": label, "Horyzont (mies.)": h}
@@ -175,7 +182,7 @@ def _checks(data: Inputs, frames: Frames) -> tuple[pd.DataFrame, dict[str, float
                     f"{prefix}p CW (B a oba)": found["p_cw"],
                 }
             rows.append(row)
-    order = {name: position for position, name in enumerate(cases)}
+    order = {name: i for i, name in enumerate(dict.fromkeys(row["Wariant"] for row in rows))}
     table = pd.DataFrame(rows).sort_values("Wariant", key=lambda c: c.map(order), kind="stable")
     return table.reset_index(drop=True), unseen
 
@@ -398,9 +405,10 @@ def build(data: Inputs, out: Output) -> None:
     frames = monthly_frames(data)
     tests = {h: frame.dropna(subset=["model_b"]) for h, frame in frames.items()}
 
-    usdt = _usdt_premium(_with_usdt(data, frames))
+    with_usdt = _with_usdt(data, frames)
+    usdt = _usdt_premium(with_usdt)
     out.table("8_1_premia_usdt", usdt, digits={"p CW (premia USDT a A)": 3})
-    checks, unseen = _checks(data, frames)
+    checks, unseen = _checks(data, frames, with_usdt)
     out.table("8_7_sprawdziany", checks, digits={str(c): 3 for c in checks if "p CW" in str(c)})
     out.quote(SECTION, {f"nieznany kraj, {name}": (value, 2) for name, value in unseen.items()})
     difference = _difference(frames)

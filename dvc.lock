@@ -931,13 +931,13 @@ stages:
       nfiles: 10
     - path: src/fxstable/report
       hash: md5
-      md5: 9d69669c77362e1d4b4d719d14f832b0.dir
-      size: 147535
+      md5: d5cb2b36d2eb281926aae5fe55d51511.dir
+      size: 148877
       nfiles: 16
     - path: src/fxstable/viz
       hash: md5
-      md5: a07fdf39daf0dfec7d546f019febcfcb.dir
-      size: 20213
+      md5: 19190a2b97fd521a20afe752a337d717.dir
+      size: 20742
       nfiles: 4
     params:
       params.yaml:
@@ -1137,15 +1137,15 @@ stages:
     outs:
     - path: reports/thesis/figures
       hash: md5
-      md5: 0497237462aebbc50a19dd9a3a01c0aa.dir
-      size: 3775508
+      md5: a1f2709f7116665aa192ef7a0601d281.dir
+      size: 3836059
       nfiles: 39
     - path: reports/thesis/numbers.json
       hash: md5
-      md5: 38e405b57059e5e661dc4ea73ebd9bf7
-      size: 21054
+      md5: b7c17cca7f1fef49180668c91059fdbd
+      size: 22060
     - path: reports/thesis/tables
       hash: md5
-      md5: d8ef69e34d55944bf4ebf9b0bd6ee096.dir
-      size: 23921
+      md5: d55fbbc076548bdc91624fbefa6c346d.dir
+      size: 24468
       nfiles: 47

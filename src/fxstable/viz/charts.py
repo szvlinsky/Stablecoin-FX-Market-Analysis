@@ -225,7 +225,7 @@ def dumbbell(
 
 
 def bars(
-    values: pd.Series,
+    values: pd.Series | pd.DataFrame,
     *,
     title: str,
     subtitle: str = "",
@@ -234,26 +234,31 @@ def bars(
     digits: int = 1,
     unit: str = "",
 ) -> Figure:
-    """Poziome słupki z jedną wartością na końcu każdego słupka."""
-    fig, ax = theme.figure(1.05 + 0.27 * len(values))
-    rows = np.arange(len(values))
-    ax.barh(rows, values.to_numpy(), height=0.62, color=colors)
-    for row, value in enumerate(values):
-        ax.annotate(
-            theme.number(float(value), digits) + unit,
-            xy=(value, row),
-            xytext=(4 if value >= 0 else -4, 0),
-            textcoords="offset points",
-            ha="left" if value >= 0 else "right",
-            va="center",
-            fontsize=8.5,
-        )
-    ax.axvline(0, color=theme.MUTED, linewidth=0.9)
-    ax.set_yticks(rows, [str(name) for name in values.index], color=theme.INK)
-    ax.set_ylim(len(values) - 0.4, -0.6)
-    ax.set_xticks([])
-    ax.grid(visible=False)
-    ax.margins(x=0.14)
+    """Poziome słupki z wartością na końcu. Kolumny ramki to panele o wspólnych wierszach i osi."""
+    panels = values.to_frame() if isinstance(values, pd.Series) else values
+    count = panels.shape[1]
+    fig, axes = theme.figure(1.05 + 0.27 * len(panels), count)
+    rows = np.arange(len(panels))
+    for ax, (name, column) in zip(np.atleast_1d(axes), panels.items(), strict=True):
+        ax.barh(rows, column.to_numpy(), height=0.62, color=colors)
+        for row, value in enumerate(column):
+            ax.annotate(
+                theme.number(float(value), digits) + unit,
+                xy=(value, row),
+                xytext=(4 if value >= 0 else -4, 0),
+                textcoords="offset points",
+                ha="left" if value >= 0 else "right",
+                va="center",
+                fontsize=8.5,
+            )
+        ax.axvline(0, color=theme.MUTED, linewidth=0.9)
+        ax.set_yticks(rows, [str(label) for label in panels.index], color=theme.INK)
+        ax.set_ylim(len(panels) - 0.4, -0.6)
+        ax.set_xticks([])
+        ax.grid(visible=False)
+        ax.margins(x=0.14 * count)
+        if count > 1:
+            ax.set_title(str(name), loc="left", fontsize=9.5, color=theme.INK)
     return theme.finish(fig, title, subtitle=subtitle, source=source)
 
 

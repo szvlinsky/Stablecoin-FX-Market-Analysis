@@ -65,17 +65,19 @@ EVENTS = {
     "2025-09-22": "zapowiedź wsparcia ze strony Departamentu Skarbu USA",
     "2025-10-27": "poniedziałek po wyborach do Kongresu",
 }
-FEATURES = {
-    "night": "nocny ruch USDT",
-    "gap": "luka USDT względem MEP",
-    "lag": "ostatnia zmiana MEP",
-    "momentum_5": "zmiana MEP z 5 sesji",
-    "volatility_10": "zmienność MEP z 10 sesji",
+FEATURES = {  # nazwy wspólne dla MEP i CCL
+    "night": "nocna zmiana ceny USDT",
+    "gap": "luka między USDT a kursem",
+    "lag": "ostatnia zmiana kursu",
+    "momentum_5": "zmiana kursu z 5 sesji",
+    "volatility_10": "zmienność kursu z 10 sesji",
     "official_5": "zmiana kursu oficjalnego z 5 sesji",
-    "spread_ccl": "odchylenie CCL od MEP",
-    "spread_blue": "odchylenie blue od MEP",
-    "spread_official": "odchylenie oficjalnego od MEP",
+    "spread_ccl": "odchylenie drugiego kursu (CCL lub MEP)",
+    "spread_mep": "odchylenie drugiego kursu (CCL lub MEP)",
+    "spread_blue": "odchylenie kursu blue",
+    "spread_official": "odchylenie kursu oficjalnego",
 }
+FROM_USDT = [FEATURES["night"], FEATURES["gap"]]  # to dodaje model B
 REGION = {"BRL": "night_brl", "MXN": "night_mxn"}  # nocne ruchy USDT w walutach regionu
 OPEN_MARKETS = ("BRL", "MXN", "PLN", "ZAR", "KRW", "IDR", "TRY")
 
@@ -262,14 +264,38 @@ def _main(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) ->
     return pd.DataFrame(rows)
 
 
+def _importance(data: Inputs, panels: Mapping[str, tuple[pd.DataFrame, list[str]]]) -> pd.DataFrame:
+    """Udział każdej cechy w średniej |SHAP| modelu XGBoost B w okresie testowym (%)."""
+    shares = {}
+    for rate in RATES:
+        panel, columns = panels[rate]
+        blocks = data.chosen("overnight", 1, rate.lower(), "XGBoost", "B")
+        values = mean_abs_shap(panel, columns, blocks).rename(index=FEATURES)
+        shares[rate] = 100 * values / values.sum()
+    return pd.DataFrame(shares).sort_values("MEP", ascending=False)
+
+
 def _main_results(data: Inputs, market: Market, out: Output) -> None:
     panels = overnight_forecasts(data)
     main = _main(data, panels)
     three = {str(c): 3 for c in main if str(c).startswith("p ")}
     out.table("6_2_wynik_glowny", main, digits={**three, "Trafny kierunek B (%)": 1})
-    panel, columns = panels["MEP"]
-    blocks = data.chosen("overnight", 1, "mep", "XGBoost", "B")
-    importance = mean_abs_shap(panel, columns, blocks).rename(index=FEATURES)
+    importance = _importance(data, panels)
+    out.figure(
+        "6_2_shap",
+        charts.bars(
+            importance,
+            title="Udział cech w wartościach SHAP: Argentyna",
+            subtitle="XGBoost, model B, następna sesja, okres testowy, %",
+            source="opracowanie własne.",
+            colors=[
+                theme.ROLES["model_b" if name in FROM_USDT else "model_a"]
+                for name in importance.index
+            ],
+            unit="%",
+        ),
+    )
+    panel, _ = panels["MEP"]
     best = main[main["Model"] == "OLS"].set_index("Kurs")
     test = panel[panel["origin"] >= market.start]
     spread = test.groupby(test["date"].dt.year)["target"].std()
@@ -282,8 +308,15 @@ def _main_results(data: Inputs, market: Market, out: Output) -> None:
             **{f"{rate}, OLS B, R²": (best.loc[rate, "R² B"], 2) for rate in RATES},
             **{f"{rate}, {name}": (best.loc[rate, name], 3) for name in three for rate in RATES},
             **{f"zmienność MEP w {year} r. (%)": (spread[year], 2) for year in spread.index},
-            "SHAP: nocny ruch USDT": (importance[FEATURES["night"]], 2),
-            "SHAP: ostatnia zmiana": (importance[FEATURES["lag"]], 2),
+            **{
+                f"{rate}, SHAP: {name} (%)": (importance.loc[name, rate], 1)
+                for rate in RATES
+                for name in importance.index
+            },
+            **{
+                f"{rate}, SHAP: cechy z USDT (%)": (importance.loc[FROM_USDT, rate].sum(), 1)
+                for rate in RATES
+            },
         },
     )
 
