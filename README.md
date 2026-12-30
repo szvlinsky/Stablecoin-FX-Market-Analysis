@@ -96,7 +96,7 @@ i wpis w Releases. Obraz nie zawiera danych, trzeba podłączyć folder `data`.
 | [Architektura](docs/architecture.md) | wzorce, zasady, których pilnuje kod, układ kodu i sposób rozbudowy |
 | [Dane](docs/data.md) | źródła, chwila dostępności, tabele gold, podział czasu i ograniczenia |
 | [Ocena prognoz](docs/evaluation.md) | testy, Optuna, MLflow i własny eksperyment |
-| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v5`, powtórzenie na nowych danych, DVC i kontrola jakości |
+| [Odtwarzanie wyników](docs/reproducibility.md) | tag `thesis-v6`, powtórzenie na nowych danych, DVC i kontrola jakości |
 | [Karta modelu](docs/model_card.md) | barometr premii: dokładność, ograniczenia i kiedy mu nie ufać |
 | [Plan testu końcowego](docs/final_test.md) | co i jak sprawdzą dane po 24 grudnia 2026 r. |
 | [params.yaml](params.yaml) | wszystkie ustawienia badania z uzasadnieniem |
