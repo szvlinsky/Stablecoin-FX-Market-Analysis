@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
@@ -19,6 +20,7 @@ START = pd.Timestamp("2024-07-01").toordinal()
 SOURCES = {"yahoo": "Yahoo Finance", "ecb": "EBC", "ptax": "PTAX", "trm": "TRM", "nbp": "NBP"}
 ORDER = ["MXN", "BRL", "PLN", "COP", "ZAR", "TRY", "IDR", "KRW"]
 LIQUID = ["BRL", "MXN", "PLN"]
+AFTER_FIXING = 14  # godziny od kursu EBC do ceny USDT
 PUBLISHED = {"MXN": 0.48, "BRL": 0.81, "TRY": 1.08, "COP": 1.49, "ZAR": 2.05}  # Aldasoro i in.
 
 BY_DATE, TOGETHER = "Korelacja: ta sama data", "Korelacja: ta sama chwila"
@@ -77,6 +79,46 @@ def hour_curves(data: Inputs, clock: pd.DataFrame) -> pd.DataFrame:
             column[hours] = excess(premium, 21)[usable].corr(part.loc[usable, "target"])
         curves[currency] = column
     return pd.DataFrame(curves)
+
+
+def partial_correlation(first: pd.Series, second: pd.Series, given: pd.Series) -> float:
+    """Korelacja dwóch zmiennych po usunięciu z obu liniowego wpływu trzeciej."""
+    a, b, c = first.corr(second), first.corr(given), second.corr(given)
+    return float((a - b * c) / np.sqrt((1 - b**2) * (1 - c**2)))
+
+
+def _known_to_the_market(data: Inputs, clock: pd.DataFrame) -> pd.DataFrame:
+    """Czy ruch USDT po kursie EBC mówi więcej niż ruch działającego wtedy rynku walutowego.
+
+    Tylko notowania od poniedziałku do czwartku, bo po piątkowym rynek się zamyka.
+    """
+    bars, rows = data.processed("fx_hourly"), {}
+    for currency in LIQUID:
+        part = clock[(clock["currency"] == currency) & (clock["source"] == "ecb")]
+        weekday = part["date"].dt.day_of_week < 4
+        part = part[part["usable"] & weekday & (part["origin"] >= START)]
+        fixing = pd.DatetimeIndex(part["quoted_to_utc"])
+        market = bars[bars["pair"] == f"USD{currency}"].set_index("available_at_utc")["close"]
+        moves = {"target": part["target"].reset_index(drop=True)}
+        for name, prices in {
+            "usdt": usdt_prices(data.silver, currency, "crypto_hourly"),
+            "market": market.sort_index(),
+        }.items():
+            before, after = (
+                pct_log(known_at(prices, fixing + hours * HOUR, 3 * HOUR)).reset_index(drop=True)
+                for hours in (0, AFTER_FIXING)
+            )
+            moves[name] = after - before
+        used = pd.DataFrame(moves).dropna()
+        used = used[used["usdt"].abs() < 8]  # bez błędnych transakcji
+        rows[currency] = {
+            "Dni": len(used),
+            "Korelacja z następną zmianą kursu": used["usdt"].corr(used["target"]),
+            "Po odjęciu ruchu rynku walutowego": partial_correlation(
+                used["usdt"], used["target"], used["market"]
+            ),
+        }
+    return pd.DataFrame(rows).T.astype({"Dni": int})
 
 
 def timeline() -> Figure:
@@ -172,6 +214,8 @@ def build(data: Inputs, out: Output) -> None:
             reference=(0, "chwila notowania kursu"),
         ),
     )
+    known = _known_to_the_market(data, clock)
+    out.table("2_4_ruch_rynku", known.rename_axis("Waluta").reset_index())
     levels = _levels(clock)
     out.table("2_3_porownanie_bis", levels.rename_axis("Waluta").reset_index())
 
@@ -214,6 +258,11 @@ def build(data: Inputs, out: Output) -> None:
             "doba, najmniej": (at_24.min(), 2),
             "doba, najwięcej": (at_24.max(), 2),
             "doba TRY": (curves.loc[24, "TRY"], 2),
+            **{
+                f"{c}, {AFTER_FIXING} godzin po EBC, {name}": (known.loc[c, column], 2)
+                for c in LIQUID
+                for name, column in zip(("USDT", "ponad rynek"), known.columns[1:], strict=True)
+            },
             "poziom MXN po dacie": (levels.loc["MXN", "Ta sama data"], 2),
             "poziom MXN ta sama chwila": (levels.loc["MXN", "Ta sama chwila"], 2),
             "poziom ZAR po dacie": (levels.loc["ZAR", "Ta sama data"], 2),

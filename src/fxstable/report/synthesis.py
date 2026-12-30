@@ -28,7 +28,7 @@ from fxstable.modeling.metrics import clark_west
 from fxstable.modeling.models import linear
 from fxstable.modeling.settings import ExperimentConfig
 from fxstable.report.argentina import overnight_forecasts, weekend_forecasts, weekends
-from fxstable.report.barometer import TWO, WITHOUT, monthly_frames
+from fxstable.report.barometer import ACCOUNTS, TWO, WITHOUT, monthly_frames
 from fxstable.report.bolivia import colombian_forecasts, official_forecasts
 from fxstable.report.daily_panel import DailyPanel
 from fxstable.report.inputs import Inputs
@@ -216,6 +216,46 @@ def _difference(frames: Frames) -> pd.DataFrame:
                 }
             )
     return pd.DataFrame(rows)
+
+
+def closing(monthly: pd.DataFrame) -> pd.DataFrame:
+    """Dokłada zmianę kursu równoległego w oknie celu (`parallel`) i premię na jego końcu (`left`).
+
+    Premia to różnica logarytmów obu kursów, więc zmienia się o `parallel - target`: znika, gdy
+    dogania ją kurs oficjalny albo gdy wraca kurs równoległy.
+    """
+    frame = monthly.sort_values(["currency", "origin"]).reset_index(drop=True)
+    level = frame["log_rate"] + frame["premium"]
+    h = int(frame["horizon"].iloc[0])
+    later, first, left = (
+        values.groupby(frame["currency"]).shift(-lead)
+        for values, lead in ((level, 1 + h), (level, 1), (frame["premium"], 1 + h))
+    )
+    return frame.assign(parallel=later - first, left=left)
+
+
+def _who_closes_the_gap(data: Inputs) -> pd.DataFrame:
+    """Reakcja obu kursów na premię (efekty stałe walut): który z nich domyka lukę."""
+    monthly, rows = data.hypothesis("monthly"), []
+    moves = {"target": "kurs oficjalny", "parallel": "kurs równoległy", "left": "pozostała premia"}
+    for h in data.experiment("barometer").horizons:
+        frame = closing(monthly[monthly["horizon"] == h])
+        frame = frame.dropna(subset=[*moves, *BAROMETER["B"], "account"])
+        for account, label in ACCOUNTS.items():
+            group = frame[frame["account"] == account]
+            for name, used in {label: group, f"{label}, {WITHOUT}": _without_two(group)}.items():
+                row: dict[str, object] = {"Rachunek kapitałowy": name, "Horyzont (mies.)": h}
+                for target, move in moves.items():
+                    columns = ["premium", "momentum_3"]
+                    fit = clustered_ols(used, target, columns, "currency", within=True)
+                    row[f"β: {move}"] = fit.loc["premium", "beta"]
+                    row[f"p: {move}"] = wild_cluster_p(used, target, columns, "currency")
+                rows.append(row | {"Waluty": used["currency"].nunique(), "Obserwacje": len(used)})
+    return pd.DataFrame(rows).sort_values("Rachunek kapitałowy", kind="stable", ignore_index=True)
+
+
+def _without_two(frame: pd.DataFrame) -> pd.DataFrame:
+    return frame[~frame["currency"].isin(TWO)]
 
 
 def permutation_p(
@@ -413,6 +453,8 @@ def build(data: Inputs, out: Output) -> None:
     out.quote(SECTION, {f"nieznany kraj, {name}": (value, 2) for name, value in unseen.items()})
     difference = _difference(frames)
     out.table("8_2_wspolny_test", difference, digits={"p bootstrap": 3})
+    gap = _who_closes_the_gap(data)
+    out.table("8_8_kto_domyka_luke", gap, digits={str(c): 3 for c in gap if "p: " in str(c)})
     currencies = _by_currency(frames)
     out.table("8_3_waluty", currencies, digits={"p permutacyjne": 3})
     episodes = _episodes(tests[6], data.settings.hypotheses.monthly.premium_threshold_pct)
@@ -468,6 +510,11 @@ def build(data: Inputs, out: Output) -> None:
     for _, row in difference.iterrows():
         label = f"różnica β, {row['Próba']}, {row['Horyzont (mies.)']} mies."
         out.quote(SECTION, {label: (row["Różnica"], 2), f"{label}, p": (row["p bootstrap"], 3)})
+    for _, row in gap.iterrows():
+        label = f"luka, {row['Rachunek kapitałowy']}, {row['Horyzont (mies.)']} mies."
+        moves_of_gap = [str(name) for name in gap if str(name).startswith(("β", "p:"))]
+        digits = {name: 2 if name.startswith("β") else 3 for name in moves_of_gap}
+        out.quote(SECTION, {f"{label}, {name}": (row[name], digits[name]) for name in digits})
     for _, row in currencies.iterrows():
         label = f"waluty, {row['Punkt odniesienia']}, {row['Horyzont (mies.)']} mies., p"
         out.quote(SECTION, {label: (row["p permutacyjne"], 3)})

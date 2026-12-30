@@ -290,6 +290,14 @@ def build(data: Inputs, out: Output) -> None:
     out.table("3_3_kierunek", direction, digits={"p DM (B a A)": 3, **hits})
     out.quote(section, _quotes(panel, overview, returns, direction))
 
+    others = {h: test[test["currency"] != "TRY"] for h, test in panel.returns.items()}
+    ruled = [
+        beats_both(test, f"{model}_A", f"{model}_B", horizon=h)["p_cw"]
+        for h, test in others.items()
+        for model in MODELS
+    ]
+    out.quote(section, {"bez TRY, najniższe p bez korekty (B a oba)": (min(ruled), 3)})
+
     lira = _lira(panel)
     out.table("3_4_lira", lira, digits=3)
     by_currency = lira.set_index(KEYS).loc[21].loc["XGBoost"]

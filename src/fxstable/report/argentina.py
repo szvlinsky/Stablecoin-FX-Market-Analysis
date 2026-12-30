@@ -78,6 +78,7 @@ FEATURES = {  # nazwy wspólne dla MEP i CCL
     "spread_official": "odchylenie kursu oficjalnego",
 }
 FROM_USDT = [FEATURES["night"], FEATURES["gap"]]  # to dodaje model B
+NIGHTS = {(0.0, 0.5): "poniżej 0,5%", (0.5, 1.0): "0,5–1%", (1.0, np.inf): "co najmniej 1%"}
 REGION = {"BRL": "night_brl", "MXN": "night_mxn"}  # nocne ruchy USDT w walutach regionu
 OPEN_MARKETS = ("BRL", "MXN", "PLN", "ZAR", "KRW", "IDR", "TRY")
 
@@ -425,6 +426,44 @@ def _when_it_helps(data: Inputs, market: Market, out: Output) -> None:
     out.quote(SECTION, {"najlepsze sesje z opisanym zdarzeniem": ((events != "–").sum(), 0)})
 
 
+def _size_of_night(market: Market, out: Output) -> None:
+    """Wielkość nocnej zmiany ceny USDT jest znana przed prognozą, a wielkość zmiany kursu nie."""
+    rows: list[dict[str, Any]] = []
+    last: dict[str, tuple[Any, int]] = {}
+    for rate in RATES:
+        table = three_feature_forecast(market, rate, {})
+        size, test = table["night"].abs(), table["origin"] >= market.start
+        for label, part in {"2024 (przed testem)": ~test, "od 2025 r. (test)": test}.items():
+            for (low, high), name in NIGHTS.items():
+                group = table[part & (size >= low) & (size < high)]
+                hits = np.sign(group["night"]) == np.sign(group["target"])
+                rows.append(
+                    {
+                        "Kurs": rate,
+                        "Próba": label,
+                        "Nocna zmiana ceny USDT": name,
+                        "Sesje": len(group),
+                        "R²": r2_oos(group["target"], group["rw"], group["forecast"]),
+                        "Zgodny kierunek (%)": 100 * hits.mean(),
+                    }
+                )
+        years = table["date"].dt.year
+        for year in (2025, 2026):
+            group = table[years == year]
+            slope = np.polyfit(group["night"], group["target"], 1)[0] if len(group) > 2 else np.nan
+            last |= {
+                f"{rate}, reakcja na nocną zmianę w {year} r.": (slope, 2),
+                f"{rate}, noce poniżej 0,5% w {year} r.": ((size[years == year] < 0.5).sum(), 0),
+                f"{rate}, sesje w {year} r.": (len(group), 0),
+            }
+    table = pd.DataFrame(rows)
+    out.table("6_9_wielkosc_nocy", table, digits={"Zgodny kierunek (%)": 0})
+    of_test = table[table["Próba"] == "od 2025 r. (test)"]
+    for _, row in of_test.iterrows():
+        last[f"{row['Kurs']}, nocna zmiana {row['Nocna zmiana ceny USDT']}, R²"] = (row["R²"], 2)
+    out.quote(SECTION, last)
+
+
 def _beyond_the_region(data: Inputs, market: Market, out: Output) -> None:
     """Czy USDT/ARS wnosi więcej niż nocny ruch dolara w Brazylii i Meksyku (te same godziny)."""
     cfg = data.settings.hypotheses.overnight
@@ -626,6 +665,7 @@ def build(data: Inputs, out: Output) -> None:
     _hour_of_forecast(market, out)
     _hour_of_quote(market, out)
     _when_it_helps(data, market, out)
+    _size_of_night(market, out)
     _beyond_the_region(data, market, out)
     _who_adjusts(market, out)
     _open_markets(data, out)

@@ -1,0 +1,13 @@
+﻿Rachunek kapitałowy;Horyzont (mies.);β: kurs oficjalny;p: kurs oficjalny;β: kurs równoległy;p: kurs równoległy;β: pozostała premia;p: pozostała premia;Waluty;Obserwacje
+otwarty;3;0,05;0,293;−0,17;0,027;0,41;0,000;31;2 004
+otwarty;6;0,08;0,430;−0,17;0,254;0,39;<0,001;31;1 902
+otwarty;12;−0,02;0,932;−0,42;0,024;0,21;0,016;31;1 714
+otwarty, bez ARS i NGN;3;0,06;0,253;−0,20;0,006;0,36;0,000;30;1 983
+otwarty, bez ARS i NGN;6;0,11;0,332;−0,22;0,134;0,29;0,002;30;1 881
+otwarty, bez ARS i NGN;12;0,03;0,880;−0,44;0,026;0,12;0,028;30;1 693
+zamknięty;3;0,28;0,037;0,11;0,254;0,75;0,002;22;1 433
+zamknięty;6;0,52;0,002;0,30;0,233;0,71;0,015;22;1 361
+zamknięty;12;1,02;0,088;0,65;0,384;0,54;0,121;21;1 231
+zamknięty, bez ARS i NGN;3;0,27;0,228;−0,05;0,841;0,41;0,007;20;1 256
+zamknięty, bez ARS i NGN;6;0,50;0,170;0,02;0,958;0,24;0,096;20;1 190
+zamknięty, bez ARS i NGN;12;0,31;0,531;−0,30;0,401;0,08;0,624;19;1 072
